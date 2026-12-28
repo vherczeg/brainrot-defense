@@ -3546,6 +3546,184 @@ ol {
   margin: 5px 0 0;
 }
 
+/* Painted stone arena and warm brass UI details. */
+.game-layout {
+  max-width: 1280px;
+}
+
+.game-screen {
+  background: radial-gradient(ellipse at 32% 14%, #1c3e3a 0%, #111f2a 52%, #0e1625 100%);
+}
+
+.game-screen .panel {
+  border-color: #68786965;
+}
+
+.game-screen .game-topbar,
+.game-screen .game-sidebar > .panel {
+  background: linear-gradient(155deg, #1d3139, #101c28);
+}
+
+.battlefield-frame {
+  border: 1px solid #d5b87b7a;
+  background: #cabb7c44;
+  box-shadow:
+    0 12px 32px #05101584,
+    inset 0 0 0 1px #0e212c;
+}
+
+.battlefield__loading {
+  position: absolute;
+  inset: auto 0 46%;
+  margin: 0;
+  color: #fff1d2;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+
+.game-screen .battle-launch {
+  padding-block: 9px;
+  background: linear-gradient(105deg, #172b34, #243e3c);
+}
+
+.game-screen .shop-card {
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  background: linear-gradient(115deg, #274047, #1b2b35);
+}
+
+.game-screen .shop-card__title-row {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.game-screen .shop-card__name {
+  flex-basis: 100%;
+  font-size: 0.94rem;
+}
+
+.game-screen .shop-card__art {
+  background: radial-gradient(ellipse at 52% 64%, #66886862, transparent 70%);
+}
+
+.game-screen .shop-card__special {
+  font-size: 0.72rem;
+}
+
+.hud-button--ward {
+  border-color: #8fe6d2;
+  background: linear-gradient(155deg, #24564e, #183d4e);
+  color: #d3fff2;
+}
+
+.hud-button--ward:disabled {
+  opacity: 0.55;
+}
+
+.boss-entrance {
+  position: absolute;
+  inset: 9% 9% auto;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(7px, 2vw, 22px);
+  padding: clamp(8px, 1.8vw, 18px);
+  border-block: 1px solid #e8ba6e;
+  background: linear-gradient(90deg, #141722ee, #422c42f2 54%, #141722ee);
+  box-shadow: 0 12px 36px #07101995;
+  pointer-events: none;
+  animation: boss-entrance 2.1s ease both;
+}
+
+.boss-entrance__portraits {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.boss-entrance__portraits svg {
+  width: clamp(46px, 8vw, 92px);
+  height: auto;
+  filter: drop-shadow(0 4px 5px #0e0a1a);
+}
+
+.boss-entrance p {
+  color: #f5ce90;
+  font-size: clamp(0.65rem, 1.2vw, 0.87rem);
+  font-weight: 800;
+}
+
+.boss-entrance strong {
+  color: #fff5dc;
+  font-size: clamp(0.92rem, 2.3vw, 1.65rem);
+}
+
+@keyframes boss-entrance {
+  0% {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+  12%,
+  78% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.reduced-motion .boss-entrance {
+  animation: none;
+}
+
+.settings-volume {
+  display: grid;
+  grid-template-columns: auto minmax(48px, 1fr) 3.2em;
+  gap: 12px;
+}
+
+.settings-volume input {
+  width: 100%;
+  accent-color: #68e3bf;
+}
+
+.settings-volume output {
+  color: #d5f5ec;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.menu-screen .brand-title__accent {
+  background-image: linear-gradient(#fff0b0 0%, #f6c371 45%, #bb7e44 100%);
+}
+
+.menu-screen .menu-card {
+  background: linear-gradient(145deg, #203b42f5, #101e2bf5);
+  border-color: #d7bc7b69;
+}
+
+.menu-screen .menu-tagline {
+  color: #f4d296;
+}
+
+@media (min-width: 1021px) {
+  .game-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 390px);
+  }
+  .board-column {
+    width: min(100%, max(540px, calc((100svh - 275px) * 760 / 740)));
+    justify-self: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boss-entrance {
+    animation: none;
+  }
+}
+
 @media (max-width: 720px) {
   .difficulty-panel {
     align-items: stretch;

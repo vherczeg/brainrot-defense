@@ -103,6 +103,10 @@ function parseSettings(value: unknown): Result<GameSettings> {
   if (typeof value.soundEnabled !== 'boolean') {
     return fail('invalid-import', 'settings.soundEnabled');
   }
+  const soundVolume = value.soundVolume;
+  if (soundVolume !== undefined && !isInt(soundVolume, 0, 100)) {
+    return fail('invalid-import', 'settings.soundVolume');
+  }
   if (typeof value.reducedMotion !== 'boolean') {
     return fail('invalid-import', 'settings.reducedMotion');
   }
@@ -112,6 +116,7 @@ function parseSettings(value: unknown): Result<GameSettings> {
   }
   return ok({
     soundEnabled: value.soundEnabled,
+    ...(soundVolume === undefined ? {} : { soundVolume }),
     reducedMotion: value.reducedMotion,
     battleSpeed: battleSpeed as BattleSpeed,
     difficulty: (rawDifficulty ?? 'normal') as Difficulty,

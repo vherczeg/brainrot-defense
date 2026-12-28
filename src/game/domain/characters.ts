@@ -3,6 +3,7 @@ import {
   MAX_MERGE_RANK,
   MAX_SAFE_STAT,
   type CharacterDefinition,
+  type CharacterInstance,
   type CharacterStats,
   type CharacterTypeId,
 } from './types';
@@ -163,6 +164,10 @@ export function sellRefund(typeId: CharacterTypeId, mergeRank: number): number {
 
 export function canMergeRanks(rankA: number, rankB: number): boolean {
   return rankA === rankB && rankA < MAX_MERGE_RANK;
+}
+
+export function canMergeCharacters(a: CharacterInstance, b: CharacterInstance): boolean {
+  return a.id !== b.id && a.typeId === b.typeId && canMergeRanks(a.mergeRank, b.mergeRank);
 }
 
 export function isMaxMergeRank(mergeRank: number): boolean {

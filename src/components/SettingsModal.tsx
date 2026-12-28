@@ -1,5 +1,6 @@
 import { useGameController } from '../app/ControllerContext';
 import type { AppSnapshot } from '../app/controller';
+import { DEFAULT_SOUND_VOLUME } from '../game/domain/state';
 import { t } from '../localization';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
@@ -57,6 +58,21 @@ export function SettingsModal({ snapshot }: { snapshot: AppSnapshot }) {
         onChange={(value) => controller.updateSettings({ soundEnabled: value })}
         testId="sound-toggle"
       />
+      <label className="settings-row settings-volume">
+        <span className="settings-row__label">{t('settingsVolume')}</span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={settings.soundVolume ?? DEFAULT_SOUND_VOLUME}
+          onChange={(event) =>
+            controller.updateSettings({ soundVolume: event.currentTarget.valueAsNumber })
+          }
+          data-testid="sound-volume"
+        />
+        <output>{settings.soundVolume ?? DEFAULT_SOUND_VOLUME}%</output>
+      </label>
       <ToggleRow
         label={t('settingsMotion')}
         hint={t('settingsMotionHint')}

@@ -102,6 +102,26 @@ describe('wave rewards and retry policy', () => {
     expect(second.value.profile.currentWave).toBe(2);
   });
 
+  it('pays the advertised surprise boss reward on first clear and 35% on replay', () => {
+    const profile = profileWith([], {
+      profileId: 'normal-audit-1',
+      coins: 0,
+      currentWave: 13,
+      unlockedWave: 13,
+      completedWaves: Array.from({ length: 12 }, (_, index) => index + 1),
+    });
+    const first = claimWaveReward(profile, 13, NOW);
+    expect(first).toMatchObject({
+      ok: true,
+      value: { rewardCoins: 788, firstCompletionBonus: 513, profile: { coins: 788 } },
+    });
+    if (!first.ok) return;
+    expect(claimWaveReward(first.value.profile, 13, NOW + 1)).toMatchObject({
+      ok: true,
+      value: { rewardCoins: 275, firstCompletionBonus: 0, profile: { coins: 1063 } },
+    });
+  });
+
   it('never advances beyond the final wave', () => {
     // The campaign is 100 waves now; claiming the 100th reward must not push currentWave past 100.
     const profile = profileWith([], {
@@ -120,7 +140,7 @@ describe('wave rewards and retry policy', () => {
     );
   });
 
-  it('gives the full boss reward once and a half reward on replay', () => {
+  it('gives the full boss reward once and 35% on replay', () => {
     const base = profileWith([], {
       coins: 0,
       completedWaves: [1, 2, 3, 4, 5, 6, 7, 8, 9],

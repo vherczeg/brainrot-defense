@@ -74,6 +74,7 @@ export interface BattleUnit {
   readonly x: number;
   readonly y: number;
   readonly hp: number;
+  readonly guardianWard?: number;
   readonly maxHp: number;
   readonly attack: number;
   readonly attackIntervalSec: number;
@@ -112,6 +113,7 @@ export interface BattleState {
   readonly status: BattleStatus;
   readonly units: readonly BattleUnit[];
   readonly nextSummonId: number;
+  readonly guardianExpiresAt?: number;
 }
 
 export interface BattlePoint {

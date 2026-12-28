@@ -1,4 +1,12 @@
 export const hu = {
+  settingsVolume: 'Hangerő',
+  guardianWard: 'Őrzőpajzs',
+  guardianWardUsed: 'Pajzs felhasználva',
+  guardianWardHint: 'Csatánként egyszer. Négy másodpercig minden élő védő pajzsot kap, az életerő 18%-áig.',
+  bossEntering: 'Főellenfél érkezik',
+  surpriseEntering: 'Meglepetés-főellenfél érkezik',
+  editionTitle: 'Definitive Edition',
+  arenaLoading: 'A csatatér betöltése…',
   appTitle: 'BRAINROT DEFENSE',
   appSubtitle: 'Káosz Invázió',
   appTagline: 'Egyesíts, építs, védekezz!',
@@ -93,6 +101,9 @@ export const hu = {
   expansionExtraCells: 'Extra mezők: {count}/{max}',
   expansionMirrorInvasion: 'Tükörinvázió: +{count} ellenség hullámonként',
   expansionBuy: 'Új mező vásárlása',
+  expansionNextCell: 'Következő mező · {cell}',
+  mirrorReinforcements: 'Tükörinvázió · +{count} ellenfél ebben a hullámban',
+  mirrorSoloBoss: 'A meglepetés-főellenfél egyedül harcol.',
   expansionCostLabel: 'Ár: {cost} arany',
   expansionMaxLabel: 'MAX',
   expansionTradeoffHint:
@@ -131,9 +142,9 @@ export const hu = {
   difficultyExtreme: 'Végtelen',
   difficultyEasyHint: 'Az ellenfelek gyengébbek: −20% életerő, −20% támadás.',
   difficultyNormalHint: 'Az ellenfelek az alap nehézségen harcolnak.',
-  difficultyHardHint: 'Nehéz mód: az ellenfeleknek +40% életereje és +20% támadóereje van.',
+  difficultyHardHint: 'A bónusz a 40. hullámig fokozatosan eléri a +40% életerőt és +20% támadóerőt.',
   difficultyExtremeHint:
-    'Végtelen mód, csak a legbátrabbaknak: +70% életerő, +35% támadás. Kevesebb vigaszdíj jár.',
+    'A bónusz a 40. hullámig eléri a +70% életerőt és +35% támadóerőt. Kevesebb vigaszdíj jár.',
   difficultyAria: 'Nehézség: {difficulty}',
   battleNoArmy: 'Előbb helyezz harcost a pályára!',
   battleStarted: 'Harc kezdete!',
@@ -201,7 +212,7 @@ export const hu = {
     'A harc magától zajlik. Figyeld a sereged, és szükség esetén lassíts vagy állítsd meg!',
   battleLiveHint: 'A csata folyamatban van. A szünet gombbal megállíthatod.',
   prepHintDrag:
-    'Húzd vagy koppints a harcosokra az elhelyezéshez. Azonos harcost a társára húzva egyesíthetsz!',
+    'Húzd a harcost egy üres mezőre, vagy egy társára a helycseréhez. Az egyesíthető párok összeolvadnak.',
 
   resultVictory: 'GYŐZELEM!',
   resultDefeat: 'VERESÉG',

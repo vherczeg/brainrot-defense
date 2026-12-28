@@ -36,6 +36,17 @@ export function BattleHud({ battle }: { battle: BattleHudView }) {
         </span>
       </div>
       <div className="battle-hud__right">
+        <button
+          type="button"
+          className="hud-button hud-button--ward"
+          onClick={() => controller.useGuardianWard()}
+          disabled={battle.guardianUsed || battle.paused || battle.status !== 'running'}
+          title={t('guardianWardHint')}
+          data-testid="guardian-ward"
+        >
+          <Icon name="shield" size={18} />
+          {battle.guardianUsed ? t('guardianWardUsed') : t('guardianWard')}
+        </button>
         <span className="battle-hud__timer">
           <Icon name="timer" size={14} />
           {t('battleTime')} {formatSeconds(battle.elapsedSec)}s

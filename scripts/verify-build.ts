@@ -36,6 +36,8 @@ import { ARENA_SPAWN_PORTAL_ASSET_PATHS } from '../src/game/rendering/arenaSpawn
 import { HUD_ICON_ASSET_PATHS } from '../src/game/rendering/hudIcons';
 import { HUD_SKIN_ASSET_PATHS } from '../src/game/rendering/hudSkins';
 import { MENU_BACKGROUND_ASSET_PATHS } from '../src/game/rendering/mainMenuBackgrounds';
+import { DEFINITIVE_CREATURE_ASSETS } from '../src/game/rendering/definitiveSprites';
+import { DEFINITIVE_ARENA_ASSETS } from '../src/game/rendering/definitiveArena';
 
 function normalizeBase(base: string): string {
   if (!base) return './';
@@ -117,6 +119,10 @@ for (const reference of references) {
 }
 
 const assetGroups = [
+  {
+    name: 'Definitive Edition',
+    assets: [...DEFINITIVE_CREATURE_ASSETS, ...DEFINITIVE_ARENA_ASSETS],
+  },
   {
     name: 'Laser Crocodile',
     assets: [

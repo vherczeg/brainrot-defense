@@ -3,13 +3,16 @@ import { resolve } from 'node:path';
 import {
   mergeCharacters,
   purchaseCharacter,
+  purchaseExpansion,
   purchaseUpgrade,
   resolveBattleRewards,
   resolveDefeatRewards,
   sellCharacter,
 } from '../src/game/commands/profileCommands';
-import { characterStats } from '../src/game/domain/characters';
+import { CHARACTER_DEFINITIONS, characterStats, sellRefund } from '../src/game/domain/characters';
+import { nextExpansionCost } from '../src/game/domain/expansion';
 import { emptyAlliedCells } from '../src/game/domain/grid';
+import { resolveWave } from '../src/game/domain/mirrorInvasion';
 import { characterLevelFromXp } from '../src/game/domain/progression';
 import { createInitialProfile } from '../src/game/domain/state';
 import {
@@ -22,10 +25,15 @@ import {
 } from '../src/game/domain/types';
 import { upgradeCost, upgradeLevel, maxUpgradeLevelReached } from '../src/game/domain/upgrades';
 import { LAST_WAVE_ID, getWave, getWaveForProfile } from '../src/game/domain/waves';
-import { createBattleState, runBattleToCompletion } from '../src/game/simulation/battle';
+import {
+  createBattleState,
+  runBattleToCompletion,
+  raiseGuardianWard,
+} from '../src/game/simulation/battle';
+import { campaignBattleSeed } from '../src/game/simulation/battleSeed';
 import { parseProfileFromImport } from '../src/persistence/import-export/saveCodec';
 
-export type BuyPolicy = 'crocodile' | 'scorpion' | 'mixed' | 'rhino' | 'owl';
+export type BuyPolicy = 'crocodile' | 'scorpion' | 'mixed' | 'roles' | 'rhino' | 'owl';
 export type MergePolicy = 'aggressive' | 'board-fill' | 'late';
 export type StartPolicy = 'new' | 'weak' | 'legacy' | 'max-rank';
 
@@ -45,6 +53,8 @@ export interface Strategy {
   readonly upgradeReserveFactor?: number;
   readonly maxUpgradeLevel?: number;
   readonly expectedBlock?: boolean;
+  readonly expansion?: { readonly firstWave: number; readonly target: number };
+  readonly useWard?: boolean;
 }
 
 export interface WaveReport {
@@ -97,6 +107,7 @@ export interface SimulationReport {
   readonly spent: number;
   readonly army: string;
   readonly totalXp: number;
+  readonly expansionCells: number;
   readonly upgrades: Readonly<Record<string, number>>;
   readonly waves: readonly WaveReport[];
   readonly replays: readonly ReplayReport[];
@@ -115,12 +126,6 @@ export interface CampaignOptions {
 }
 
 const LEGACY_FIXTURE_PATH = resolve(process.cwd(), 'tests/fixtures/m0.1-legacy-save.json');
-const CHARACTER_COSTS: Readonly<Record<CharacterTypeId, number>> = {
-  'laser-crocodile': 100,
-  'lightning-scorpion': 150,
-  'armored-rhino': 200,
-  'frost-owl': 250,
-};
 
 export function startProfile(profileId: string): PlayerProfile {
   return createInitialProfile({ profileId, name: 'Sim', now: 1 });
@@ -182,7 +187,10 @@ export function maxRankProfile(): PlayerProfile {
 }
 
 function profileFor(strategy: Strategy, seed: number): PlayerProfile {
-  if (strategy.start === 'legacy') return legacyProfile();
+  if (strategy.start === 'legacy') {
+    const migrated = legacyProfile();
+    return { ...migrated, profileId: `${migrated.profileId}-${seed}` };
+  }
   if (strategy.start === 'weak') return weakStartProfile();
   if (strategy.start === 'max-rank') return maxRankProfile();
   return startProfile(`sim-${seed}`);
@@ -256,6 +264,12 @@ export function chooseType(profile: PlayerProfile, policy: BuyPolicy): Character
       rankOne.set(character.typeId, (rankOne.get(character.typeId) ?? 0) + 1);
     }
   }
+  if (policy === 'roles') {
+    const weights = [4, 3, 3, 2];
+    return types
+      .map((type, index) => ({ type, ratio: (totals.get(type) ?? 0) / weights[index]! }))
+      .sort((a, b) => a.ratio - b.ratio)[0]!.type;
+  }
   let best = types[0] ?? 'laser-crocodile';
   for (const type of types) {
     const rankOneBest = rankOne.get(best) ?? 0;
@@ -271,7 +285,7 @@ export function chooseType(profile: PlayerProfile, policy: BuyPolicy): Character
 }
 
 export function costOf(typeId: CharacterTypeId): number {
-  return CHARACTER_COSTS[typeId];
+  return CHARACTER_DEFINITIONS[typeId].cost;
 }
 
 export function buyIfAffordable(
@@ -279,7 +293,7 @@ export function buyIfAffordable(
   typeId: CharacterTypeId,
   reserveCoins: number,
 ): PlayerProfile | null {
-  if (emptyAlliedCells(profile.characters).length === 0) return null;
+  if (emptyAlliedCells(profile.characters, profile.expansionCells).length === 0) return null;
   if (profile.coins < costOf(typeId) + reserveCoins) return null;
   const purchase = purchaseCharacter(profile, typeId, 1);
   return purchase.ok ? purchase.value.profile : null;
@@ -305,27 +319,34 @@ export function buyUpgradeIfWise(profile: PlayerProfile, strategy: Strategy): Pl
   return outcome.ok ? outcome.value.profile : null;
 }
 
-export function sellWeakest(profile: PlayerProfile): PlayerProfile | null {
+function replaceWeakest(
+  profile: PlayerProfile,
+  desired: CharacterTypeId,
+  reserveCoins: number,
+): PlayerProfile | null {
   let weakest: CharacterInstance | null = null;
   for (const character of profile.characters) {
     if (
-      !weakest ||
-      character.mergeRank < weakest.mergeRank ||
-      (character.mergeRank === weakest.mergeRank && character.totalXp < weakest.totalXp)
+      character.typeId !== desired &&
+      character.mergeRank === 1 &&
+      (!weakest || character.totalXp < weakest.totalXp)
     ) {
       weakest = character;
     }
   }
   if (!weakest) return null;
+  const fundsAfterSale = profile.coins + sellRefund(weakest.typeId, weakest.mergeRank);
+  if (fundsAfterSale < costOf(desired) + reserveCoins) return null;
   const outcome = sellCharacter(profile, weakest.id, 1);
-  return outcome.ok ? outcome.value.profile : null;
+  return outcome.ok ? buyIfAffordable(outcome.value.profile, desired, reserveCoins) : null;
 }
 
 export function prepareArmy(profile: PlayerProfile, strategy: Strategy): PlayerProfile {
   let current = profile;
+  let replaced = false;
   const minimumArmy = strategy.minArmy ?? 0;
   for (let guard = 0; guard < 3000; guard += 1) {
-    const free = emptyAlliedCells(current.characters).length;
+    const free = emptyAlliedCells(current.characters, current.expansionCells).length;
     const preferred = chooseType(current, strategy.buy);
     const fallback: CharacterTypeId =
       preferred === 'laser-crocodile' ? 'lightning-scorpion' : 'laser-crocodile';
@@ -367,12 +388,12 @@ export function prepareArmy(profile: PlayerProfile, strategy: Strategy): PlayerP
       }
     }
 
-    // Board full, nothing to merge, and the treasury cannot buy power: free a slot by
-    // selling the weakest unit, exactly like the in-game sell flow teaches.
-    if (free === 0 && current.characters.length > minimumArmy) {
-      const sold = sellWeakest(current);
-      if (sold) {
-        current = sold;
+    // At most one deliberate replacement per preparation. Never sell and re-buy the same unit.
+    if (free === 0 && !replaced && current.characters.length > minimumArmy) {
+      const replacement = replaceWeakest(current, preferred, strategy.reserveCoins);
+      if (replacement) {
+        current = replacement;
+        replaced = true;
         continue;
       }
     }
@@ -461,6 +482,7 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
   let blockedWave: number | null = null;
   let earned = 0;
   let spent = 0;
+  let battleAttempt = 0;
   const startingCoins = profile.coins;
   const waves: WaveReport[] = [];
   const replays: ReplayReport[] = [];
@@ -495,12 +517,44 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
     while (!won && attempts < maxAttempts) {
       attempts += 1;
       const coinsBeforeBuy = profile.coins;
-      profile = prepareArmy(profile, strategy);
+      let reserveCoins = strategy.reserveCoins;
+      const expansion = strategy.expansion;
+      if (expansion && waveId >= expansion.firstWave) {
+        while (profile.expansionCells < expansion.target) {
+          const cost = nextExpansionCost(profile.expansionCells);
+          if (cost === null) break;
+          if (profile.coins < cost + strategy.reserveCoins + 1000) {
+            // Save on wins and reinvest on losses so this policy can break a losing streak.
+            if (attempts === 1) reserveCoins += cost;
+            break;
+          }
+          const purchase = purchaseExpansion(profile, 1);
+          if (!purchase.ok) throw new Error(`expansion failed on wave ${waveId}`);
+          profile = purchase.value.profile;
+        }
+      }
+      profile = prepareArmy(profile, { ...strategy, reserveCoins });
       waveSpent += coinsBeforeBuy - profile.coins;
       const roster = profile.characters.map((character) => character.id);
-      const seed = waveId * 100_000 + attempts * 7 + options.seed;
+      const seed = campaignBattleSeed(profile, waveId, ++battleAttempt);
       const result = runBattleToCompletion(
-        createBattleState(profile.characters, wave, seed, difficulty, profile.upgrades),
+        createBattleState(
+          profile.characters,
+          resolveWave(profile, waveId)!,
+          seed,
+          difficulty,
+          profile.upgrades,
+        ),
+        undefined,
+        strategy.useWard
+          ? (state) => {
+              const allies = state.units.filter((unit) => unit.alive && unit.team === 'ally');
+              const threatened = allies.filter((unit) => unit.hp <= unit.maxHp * 0.6).length;
+              return threatened >= Math.max(1, Math.ceil(allies.length / 3))
+                ? raiseGuardianWard(state)
+                : state;
+            }
+          : undefined,
       );
       const metrics = battleMetrics(result);
 
@@ -558,7 +612,7 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
         const defeatsOnWave = defeats - defeatsBeforeWave;
         if (defeatsOnWave > 0 && defeatsOnWave % 8 === 0) {
           const farmWaveId = Math.max(1, waveId - 8);
-          const farmWave = getWaveForProfile(profileId, farmWaveId);
+          const farmWave = resolveWave(profile, farmWaveId);
           if (farmWave) {
             for (let farm = 0; farm < 3; farm += 1) {
               const farmRoster = profile.characters.map((character) => character.id);
@@ -566,7 +620,7 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
                 createBattleState(
                   profile.characters,
                   farmWave,
-                  farmWaveId * 500_000 + farm + options.seed,
+                  campaignBattleSeed(profile, farmWaveId, ++battleAttempt),
                   difficulty,
                   profile.upgrades,
                 ),
@@ -604,8 +658,8 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
         const replayBattle = runBattleToCompletion(
           createBattleState(
             profile.characters,
-            wave,
-            waveId * 200_000 + replayIndex + options.seed,
+            resolveWave(profile, waveId)!,
+            campaignBattleSeed(profile, waveId, ++battleAttempt),
             difficulty,
             profile.upgrades,
           ),
@@ -654,6 +708,7 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
     spent,
     army: armySummary(profile),
     totalXp: totalXp(profile),
+    expansionCells: profile.expansionCells,
     upgrades: profile.upgrades,
     waves,
     replays,

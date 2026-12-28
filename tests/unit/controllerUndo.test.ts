@@ -26,22 +26,37 @@ describe('merge safety (no accidental merges)', () => {
     expect(controller.getSnapshot().selectedCharacterId).toBe('unit-2');
   });
 
-  it('ignores a drag dropped onto an incompatible unit', async () => {
+  it.each([
+    ['different types', unit('unit-1', 'laser-crocodile', 2, 0, 3, 900), unit('unit-2', 'lightning-scorpion', 2, 1, 4, 700)],
+    ['different ranks', unit('unit-1', 'laser-crocodile', 2, 0, 3, 900), unit('unit-2', 'laser-crocodile', 3, 1, 4, 700)],
+    ['same type at maximum rank', unit('unit-1', 'laser-crocodile', 10, 0, 3, 900), unit('unit-2', 'laser-crocodile', 10, 1, 4, 700)],
+  ] as const)('swaps occupied cells for %s and saves both positions together', async (_label, source, target) => {
     const initial = profileWith(
-      [
-        unit('unit-1', 'laser-crocodile', 1, 0, 3),
-        unit('unit-2', 'lightning-scorpion', 1, 1, 3),
-      ],
-      { profileId: 'drag-safe', nextCharacterId: 100 },
+      [source, target, unit('unit-3', 'frost-owl', 5, 5, 4, 1000)],
+      { profileId: 'drag-swap', nextCharacterId: 100 },
     );
-    const controller = makeController(new FakeRepository([initial], initial.profileId));
+    const repository = new FakeRepository([initial], initial.profileId);
+    const controller = makeController(repository);
     await controller.initialize();
     controller.enterGame();
+    await repository.settle();
+    const writes = repository.writeCount;
 
-    controller.dragUnitToCell('unit-1', 1, 3);
+    controller.dragUnitToCell(source.id, target.col, target.row);
+    const expected = [
+      { ...source, col: target.col, row: target.row },
+      { ...target, col: source.col, row: source.row },
+      initial.characters[2],
+    ];
 
-    expect(controller.getSnapshot().activeProfile?.characters).toHaveLength(2);
+    expect(controller.getSnapshot().activeProfile?.characters).toEqual(expected);
+    expect(controller.getSnapshot().activeProfile?.nextCharacterId).toBe(100);
+    expect(controller.getSnapshot().activeProfile?.coins).toBe(initial.coins);
     expect(controller.getSnapshot().toast?.tone).not.toBe('error');
+    expect(controller.getSnapshot().undoCount).toBe(0);
+    await repository.settle();
+    expect(repository.writeCount).toBe(writes + 1);
+    expect(repository.getProfile(initial.profileId)?.characters).toEqual(expected);
   });
 });
 

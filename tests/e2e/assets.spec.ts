@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { DEFINITIVE_CREATURE_ASSETS } from '../../src/game/rendering/definitiveSprites';
 import { startGame } from './helpers';
 
 test('production HTML, manifest icons, and service worker use resolvable asset URLs', async ({
@@ -73,6 +74,8 @@ test('service worker cache name is build-versioned and includes JavaScript and C
   expect(cache.paths.some((path) => path.endsWith('.css'))).toBe(true);
   expect(cache.paths.some((path) => path.endsWith('index.html'))).toBe(true);
   expect(cache.paths).toContain('/assets/units/laser-crocodile/v1-idle.png');
+  expect(cache.paths).toEqual(expect.arrayContaining(DEFINITIVE_CREATURE_ASSETS.map((asset) => `/${asset}`)));
+  expect(cache.paths).toContain('/assets/definitive/forest-terrace.webp');
   expect(cache.paths).toContain('/assets/units/laser-crocodile/v3-walk.png');
   expect(cache.paths).toContain('/assets/icons/laser-crocodile-v2.png');
   expect(cache.paths).toContain('/assets/effects/laser-crocodile/laser-bolt.png');
@@ -120,12 +123,12 @@ test('service worker cache name is build-versioned and includes JavaScript and C
   expect(cache.paths).toContain('/assets/ui/brainrot-defense/backgrounds/main-menu-portrait.png');
 });
 
-test('scorpion portraits use scorpion icons instead of crocodile icons', async ({ page }) => {
+test('scorpion portraits use the new scorpion artwork', async ({ page }) => {
   await startGame(page);
   const scorpionCard = page.locator('.shop-card').filter({ hasText: 'Villám Skorpió' });
   await expect(scorpionCard.locator('image')).toHaveAttribute(
     'href',
-    /\/assets\/icons\/lightning-scorpion-v1\.png$/,
+    /\/assets\/definitive\/lightning-scorpion-portrait\.webp$/,
   );
 
   await page.getByTestId('accessible-panel').locator('summary').click();
@@ -134,21 +137,21 @@ test('scorpion portraits use scorpion icons instead of crocodile icons', async (
     await scorpionUnit.click();
     await expect(page.getByTestId('unit-inspector').locator('image')).toHaveAttribute(
       'href',
-      /\/assets\/icons\/lightning-scorpion-v1\.png$/,
+      /\/assets\/definitive\/lightning-scorpion-portrait\.webp$/,
     );
   }
 });
 
-test('Mini Brainrot enemy portraits use the mini-brainrot icon', async ({ page }) => {
+test('Mini Brainrot enemy portraits use the Definitive Edition art', async ({ page }) => {
   await startGame(page);
   const miniBrainrot = page.locator('.enemy-stack').filter({ hasText: 'Mini Brainrot' }).first();
   await expect(miniBrainrot.locator('image')).toHaveAttribute(
     'href',
-    /\/assets\/icons\/mini-brainrot\.png$/,
+    /\/assets\/definitive\/mini-brainrot-portrait\.webp$/,
   );
 });
 
-test('Armored Snail enemy portraits use the armored-snail icon', async ({ page }) => {
+test('Armored Snail enemy portraits use the Definitive Edition art', async ({ page }) => {
   await startGame(page);
   await page.getByTestId('game-menu').click();
   await page.getByTestId('menu-save').click();
@@ -182,11 +185,11 @@ test('Armored Snail enemy portraits use the armored-snail icon', async ({ page }
     .first();
   await expect(armoredSnail.locator('image')).toHaveAttribute(
     'href',
-    /\/assets\/icons\/armored-snail\.png$/,
+    /\/assets\/definitive\/armored-slug-portrait\.webp$/,
   );
 });
 
-test('Shadow Runner enemy portraits use the shadow-runner icon', async ({ page }) => {
+test('Shadow Runner enemy portraits use the Definitive Edition art', async ({ page }) => {
   await startGame(page);
   await page.getByTestId('game-menu').click();
   await page.getByTestId('menu-save').click();
@@ -217,16 +220,16 @@ test('Shadow Runner enemy portraits use the shadow-runner icon', async ({ page }
   const shadowRunner = page.locator('.enemy-stack').filter({ hasText: 'Árny Futó' }).first();
   await expect(shadowRunner.locator('image')).toHaveAttribute(
     'href',
-    /\/assets\/icons\/shadow-runner\.png$/,
+    /\/assets\/definitive\/shadow-runner-portrait\.webp$/,
   );
 });
 
-test('Mega Brainrot Gorilla portraits use the boss icon', async ({ page }) => {
+test('Mega Brainrot Gorilla portraits use the Definitive Edition art', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('menu-continue')).toBeVisible();
   await expect(page.locator('.menu-floater--three image')).toHaveAttribute(
     'href',
-    /\/assets\/icons\/mega-brainrot-gorilla\.png$/,
+    /\/assets\/definitive\/mega-brainrot-gorilla-portrait\.webp$/,
   );
 });
 

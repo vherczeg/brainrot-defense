@@ -7,6 +7,7 @@ import {
 } from './types';
 
 export const DEFAULT_PROFILE_NAME = 'Ábel';
+export const DEFAULT_SOUND_VOLUME = 80;
 
 const STARTER_CHARACTERS: readonly CharacterInstance[] = [
   {

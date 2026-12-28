@@ -34,7 +34,7 @@ export function MainMenu({ snapshot }: { snapshot: AppSnapshot }) {
       <section className="menu-hero">
         <div className="brand-lockup">
           <div className="brand-mark" aria-hidden="true">
-            <CreatureAvatar kind="laser-crocodile" size={64} />
+            <CreatureAvatar kind="laser-crocodile" size={100} />
           </div>
           <div>
             <p className="eyebrow">{t('appSubtitle')}</p>
@@ -44,7 +44,7 @@ export function MainMenu({ snapshot }: { snapshot: AppSnapshot }) {
             </h1>
           </div>
         </div>
-        <p className="menu-tagline">{t('appTagline')}</p>
+        <p className="menu-tagline">{t('editionTitle')}</p>
 
         <div className="menu-floaters" aria-hidden="true">
           <div className="menu-floater menu-floater--one">
@@ -175,7 +175,6 @@ export function MainMenu({ snapshot }: { snapshot: AppSnapshot }) {
 
       <footer className="menu-footer">
         <span>{t('menuFooter')}</span>
-        <span className="menu-footer__dna">v0.2 · M1.1</span>
       </footer>
     </main>
   );

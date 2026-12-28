@@ -121,8 +121,8 @@ function enemyAttackKind(typeId: string): AttackKind {
 }
 
 function enemyChain(typeId: string): { count: number; factor: number; range: number } {
-  if (typeId === 'storm-crow') return { count: 2, factor: 0.5, range: 1.8 };
-  if (typeId === 'storm-garuda') return { count: 2, factor: 0.55, range: 2.2 };
+  if (typeId === 'storm-crow') return { count: 1, factor: 0.5, range: 1.8 };
+  if (typeId === 'storm-garuda') return { count: 1, factor: 0.55, range: 2.2 };
   return { count: 0, factor: 0, range: 0 };
 }
 
@@ -198,7 +198,7 @@ export function createBattleState(
   });
 
   const enemyUnits: BattleUnit[] = wave.enemies.map((config, index) => {
-    const stats = enemyStatsForDifficulty(config.typeId, config.level, difficulty);
+    const stats = enemyStatsForDifficulty(config.typeId, config.level, difficulty, wave.id);
     const abilities = enemyAbilities(config.typeId);
     const position = cellCenter(config.col, config.row);
     const chain = enemyChain(config.typeId);
@@ -271,6 +271,7 @@ export function mitigatedDamage(rawDamage: number, armor: number): number {
 
 interface MutableUnit extends BattleUnit {
   hp: number;
+  guardianWard?: number;
   x: number;
   y: number;
   cooldown: number;
@@ -430,7 +431,10 @@ function applyDamage(
   }
 
   const armor = effectiveArmor(target, options.units);
-  const amount = Math.max(1, Math.round(mitigatedDamage(rawDamage, armor) * multiplier));
+  const incoming = Math.max(1, Math.round(mitigatedDamage(rawDamage, armor) * multiplier));
+  const absorbed = Math.min(incoming, target.guardianWard ?? 0);
+  if (target.guardianWard !== undefined) target.guardianWard -= absorbed;
+  const amount = incoming - absorbed;
   target.hp = Math.max(0, target.hp - amount);
   events.push({
     type: 'damage',
@@ -440,7 +444,7 @@ function applyDamage(
     maxHp: target.maxHp,
     at: pointOf(target),
     source,
-    blocked: false,
+    blocked: amount === 0,
   });
 
   if (
@@ -788,7 +792,7 @@ function summonAction(
     ability.spawnLevel < 0
       ? Math.max(1, Math.min(40, unit.level + ability.spawnLevel))
       : ability.spawnLevel;
-  const stats = enemyStatsForDifficulty(spawnTypeId, spawnLevel, state.difficulty);
+  const stats = enemyStatsForDifficulty(spawnTypeId, spawnLevel, state.difficulty, state.waveId);
   const modifier = waveModifierConfig(getWave(state.waveId)?.modifier);
   let cell = null;
   for (const candidate of ability.spawnCells) {
@@ -854,6 +858,22 @@ function summonAction(
   };
 }
 
+export const GUARDIAN_DURATION_SEC = 4;
+export const GUARDIAN_HP_FRACTION = 0.18;
+
+export function raiseGuardianWard(state: BattleState): BattleState {
+  if (state.status !== 'running' || state.guardianExpiresAt !== undefined) return state;
+  return {
+    ...state,
+    guardianExpiresAt: state.ticks + Math.round(GUARDIAN_DURATION_SEC / FIXED_TICK_SECONDS),
+    units: state.units.map((unit) =>
+      unit.team === 'ally' && unit.alive
+        ? { ...unit, guardianWard: Math.max(1, Math.round(unit.maxHp * GUARDIAN_HP_FRACTION)) }
+        : unit,
+    ),
+  };
+}
+
 export function stepBattle(state: BattleState): BattleStepResult {
   if (state.status !== 'running') {
     return { state, events: [] };
@@ -865,6 +885,9 @@ export function stepBattle(state: BattleState): BattleStepResult {
     .sort((a, b) => compareUnitIds(a.id, b.id));
   const spawns: SummonSpawn[] = [];
   let nextSummonId = state.nextSummonId;
+  if (state.ticks === state.guardianExpiresAt) {
+    for (const unit of units) delete unit.guardianWard;
+  }
 
   if (state.ticks === 0) {
     const quake = units.find((unit) => unit.alive && unit.abilities.earthquake);
@@ -1091,11 +1114,14 @@ export function stepBattle(state: BattleState): BattleStepResult {
 export function runBattleToCompletion(
   state: BattleState,
   maxTicks = Math.ceil(maxBattleSeconds(state.waveId) / FIXED_TICK_SECONDS) + 5,
+  beforeStep?: (state: BattleState) => BattleState,
 ): { state: BattleState; events: readonly BattleEvent[] } {
   let current = state;
   const events: BattleEvent[] = [];
   for (let tick = 0; tick < maxTicks && current.status === 'running'; tick += 1) {
-    const result = stepBattle(current);
+    const result = stepBattle(
+      beforeStep && current.guardianExpiresAt === undefined ? beforeStep(current) : current,
+    );
     current = result.state;
     events.push(...result.events);
   }

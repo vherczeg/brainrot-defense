@@ -26,8 +26,19 @@ export function isDifficulty(value: unknown): value is Difficulty {
   return value === 'easy' || value === 'normal' || value === 'hard' || value === 'extreme';
 }
 
-export function difficultyConfig(difficulty: Difficulty): DifficultyConfig {
-  return DIFFICULTY_CONFIG[difficulty];
+export function difficultyConfig(difficulty: Difficulty, waveId = 40): DifficultyConfig {
+  const full = DIFFICULTY_CONFIG[difficulty];
+  if (waveId >= 40 || difficulty === 'normal' || difficulty === 'easy') return full;
+
+  // Apply part of the harder modes' bonuses before the first boss, then build to
+  // full strength by the fourth boss as the player unlocks more army options.
+  const openingBonus = difficulty === 'hard' ? 0.72 : 0.64;
+  const progress = Math.max(0, waveId - 10) / 30;
+  const bonusFactor = openingBonus + (1 - openingBonus) * progress;
+  return {
+    enemyHpMultiplier: 1 + (full.enemyHpMultiplier - 1) * bonusFactor,
+    enemyAttackMultiplier: 1 + (full.enemyAttackMultiplier - 1) * bonusFactor,
+  };
 }
 
 export function defeatComfortCoins(difficulty: Difficulty): number {
@@ -38,9 +49,10 @@ export function enemyStatsForDifficulty(
   typeId: EnemyTypeId,
   level: number,
   difficulty: Difficulty = 'normal',
+  waveId?: number,
 ) {
   const stats = enemyStats(typeId, level);
-  const config = difficultyConfig(difficulty);
+  const config = difficultyConfig(difficulty, waveId);
   return {
     ...stats,
     maxHp: Math.max(1, Math.round(stats.maxHp * config.enemyHpMultiplier)),

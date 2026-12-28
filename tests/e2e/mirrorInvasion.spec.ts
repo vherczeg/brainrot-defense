@@ -62,7 +62,7 @@ test('buys expansion cells and shows the mirror invasion tradeoff', async ({ pag
   await expect(page.getByTestId('expansion-mirror')).toContainText('+0');
 
   // First purchase: 10,000 gold, one cell, mirror +1.
-  await page.getByTestId('expansion-buy').click();
+  await page.getByTestId('expansion-buy').dblclick();
   await expect(page.getByTestId('expansion-count')).toContainText('1/6');
   await expect(page.getByTestId('expansion-mirror')).toContainText('+1');
   await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '490000');

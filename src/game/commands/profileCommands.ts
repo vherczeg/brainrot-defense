@@ -47,6 +47,7 @@ import {
 } from '../domain/types';
 import {
   getWave,
+  getWaveForProfile,
   waveFirstCompletionBonus,
   waveReplayRewardCoins,
   waveRewardCoins,
@@ -160,6 +161,30 @@ export function moveCharacter(
   const characters = profile.characters.map((character) =>
     character.id === characterId ? { ...character, col: targetCol, row: targetRow } : character,
   );
+  return ok(updated({ ...profile, characters }, now));
+}
+
+export function swapCharacters(
+  profile: PlayerProfile,
+  sourceId: string,
+  targetId: string,
+  now = Date.now(),
+): Result<PlayerProfile> {
+  const source = profile.characters.find((character) => character.id === sourceId);
+  const target = profile.characters.find((character) => character.id === targetId);
+  if (!source || !target) return fail('not-found');
+  if (source.id === target.id) return ok(profile);
+  if (
+    !isPlayableAlliedCell(source.col, source.row, profile.expansionCells) ||
+    !isPlayableAlliedCell(target.col, target.row, profile.expansionCells)
+  ) {
+    return fail('not-allied-cell');
+  }
+  const characters = profile.characters.map((character) => {
+    if (character.id === source.id) return { ...character, col: target.col, row: target.row };
+    if (character.id === target.id) return { ...character, col: source.col, row: source.row };
+    return character;
+  });
   return ok(updated({ ...profile, characters }, now));
 }
 
@@ -301,7 +326,7 @@ export function claimWaveReward(
   waveId: number,
   now = Date.now(),
 ): Result<WaveRewardOutcome> {
-  const wave = getWave(waveId);
+  const wave = getWaveForProfile(profile.profileId, waveId);
   if (!wave) return fail('invalid-wave');
   const firstCompletion = !profile.completedWaves.includes(waveId);
   const rewardCoins = firstCompletion ? waveRewardCoins(wave) : waveReplayRewardCoins(wave);
@@ -524,11 +549,17 @@ export function updateSettings(
   const difficulty: Difficulty = isDifficulty(settings.difficulty)
     ? settings.difficulty
     : profile.settings.difficulty;
+  const requestedVolume = settings.soundVolume;
+  const soundVolume =
+    requestedVolume !== undefined && Number.isFinite(requestedVolume)
+      ? Math.min(100, Math.max(0, Math.round(requestedVolume)))
+      : profile.settings.soundVolume;
   return updated(
     {
       ...profile,
       settings: {
         soundEnabled: settings.soundEnabled ?? profile.settings.soundEnabled,
+        ...(soundVolume === undefined ? {} : { soundVolume }),
         reducedMotion: settings.reducedMotion ?? profile.settings.reducedMotion,
         battleSpeed,
         difficulty,

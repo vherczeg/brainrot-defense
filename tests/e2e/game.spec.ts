@@ -2,6 +2,38 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { coins, openAccessiblePlacement, startGame, unitCount } from './helpers';
 
+test('a double click on a unit buys one unit at its displayed price', async ({ page }) => {
+  await startGame(page);
+  await page.getByTestId('shop-buy-laser-crocodile').dblclick();
+  await expect.poll(() => coins(page)).toBe(250);
+  await expect.poll(() => unitCount(page)).toBe(4);
+});
+
+test('remembers the volume independently of muting', async ({ page }) => {
+  await startGame(page);
+  await page.getByTestId('open-settings').click();
+  const volume = page.getByTestId('sound-volume');
+  await volume.fill('35');
+  const mute = page.getByTestId('sound-toggle');
+  await mute.click();
+  await expect(mute).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('save-status')).toContainText('Elmentve');
+  await startGame(page);
+  await page.getByTestId('open-settings').click();
+  await expect(volume).toHaveValue('35');
+  await expect(mute).toHaveAttribute('aria-checked', 'false');
+});
+
+test('the guardian ward can be used once per battle', async ({ page }) => {
+  await startGame(page);
+  await page.getByTestId('battle-button').click();
+  const ward = page.getByTestId('guardian-ward');
+  await ward.click();
+  await expect(ward).toBeDisabled();
+  await expect(ward).toHaveText('Pajzs felhasználva');
+});
+
 test('loads the menu and starts a playable preparation screen', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

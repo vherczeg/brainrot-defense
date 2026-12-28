@@ -1,14 +1,22 @@
 # Assets and licensing
 
-## Current M0 assets
+## Definitive Edition assets
 
-All current game assets are **original placeholders created specifically for this project**. No
-third-party character sprites, logos, fonts, music, or sound files are included.
+The WebP files in `public/assets/definitive/` contain 29 new creatures, their portraits and five
+arenas. The built-in ImageGen tool generated the source artwork for this project. The art brief
+specified sculpted, child-friendly fantasy miniatures from an elevated three-quarter camera,
+warm key light, cool rim light and clean transparent backgrounds. The Falcon brief specified
+brown feathers, large black talons, green venom and wings spread for independent animation.
+Arena prompts called for continuous overhead stone terraces with clear floors and decorations
+around the edges. Existing icons, high-rank skins, effect sheets and the Canvas2D fallback remain
+available. Runtime audio uses the project's original Web Audio synthesis.
+
+## Early asset inventory
 
 | Asset                                       | Location                                                  | Type                  | Notes                                                                                                      |
 | ------------------------------------------- | --------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Character/enemy portraits                   | `src/components/CreatureAvatar.tsx`                       | Inline SVG + PNG icon | Original shapes for the two heroes; the Green Venom Falcon uses a generated provisional icon               |
-| Battlefield creatures, effects, health bars | `src/game/rendering/scenes/BattleScene.ts`                | Phaser Graphics       | Drawn at runtime; no texture files. Green Venom Falcon art is placeholder until its own spritesheet exists |
+| Character/enemy portraits                   | `src/components/CreatureAvatar.tsx`                       | WebP, PNG and SVG     | New and retained original portraits, with procedural fallback |
+| Battlefield creatures, effects, health bars | `src/game/rendering/scenes/BattleScene.ts`                | Phaser                | Textured rigs, animation sheets and procedural effects |
 | UI chrome, icons                            | `src/styles/global.css`, `src/components/Icon.tsx`        | CSS/SVG               | Original                                                                                                   |
 | App icon                                    | `public/icons/icon.svg`, `public/icons/icon-maskable.svg` | SVG                   | Original croc emblem                                                                                       |
 | Sound effects                               | `src/audio/soundManager.ts`                               | Web Audio oscillators | Synthesized at runtime; no audio files                                                                     |

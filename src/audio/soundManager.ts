@@ -1,3 +1,5 @@
+import { DEFAULT_SOUND_VOLUME } from '../game/domain/state';
+
 export type SoundName =
   | 'click'
   | 'buy'
@@ -5,6 +7,7 @@ export type SoundName =
   | 'error'
   | 'laser'
   | 'lightning'
+  | 'boss'
   | 'hit'
   | 'victory'
   | 'defeat'
@@ -30,12 +33,20 @@ const TONES: Readonly<Record<SoundName, readonly Tone[]>> = {
     { frequency: 990, duration: 0.14, type: 'triangle', volume: 0.05, delay: 0.06 },
   ],
   error: [{ frequency: 220, duration: 0.12, type: 'sawtooth', volume: 0.05, slideTo: 160 }],
-  laser: [{ frequency: 1200, duration: 0.06, type: 'square', volume: 0.025, slideTo: 420 }],
+  laser: [
+    { frequency: 620, duration: 0.07, type: 'sine', volume: 0.055, slideTo: 1480 },
+    { frequency: 1480, duration: 0.13, type: 'triangle', volume: 0.045, delay: 0.04, slideTo: 260 },
+  ],
   lightning: [
     { frequency: 900, duration: 0.05, type: 'sawtooth', volume: 0.025, slideTo: 300 },
     { frequency: 500, duration: 0.06, type: 'square', volume: 0.02, delay: 0.03 },
   ],
   hit: [{ frequency: 180, duration: 0.04, type: 'square', volume: 0.018 }],
+  boss: [
+    { frequency: 83, duration: 0.46, type: 'sine', volume: 0.12, slideTo: 40 },
+    { frequency: 155, duration: 0.65, type: 'triangle', volume: 0.06, delay: 0.08, slideTo: 66 },
+    { frequency: 1100, duration: 0.38, type: 'sine', volume: 0.035, delay: 0.19, slideTo: 470 },
+  ],
   victory: [
     { frequency: 523, duration: 0.12, type: 'triangle', volume: 0.07 },
     { frequency: 659, duration: 0.12, type: 'triangle', volume: 0.07, delay: 0.1 },
@@ -54,14 +65,26 @@ const TONES: Readonly<Record<SoundName, readonly Tone[]>> = {
 
 export class SoundManager {
   private context: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
   private enabled = true;
+  private volume = DEFAULT_SOUND_VOLUME / 100;
   private lastPlayed = new Map<SoundName, number>();
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (!enabled && this.context) {
-      void this.context.suspend().catch(() => undefined);
-    }
+    this.syncGain();
+  }
+
+  setVolume(volume: number): void {
+    this.volume = volume / 100;
+    this.syncGain();
+  }
+
+  private syncGain(): void {
+    if (!this.context || !this.masterGain) return;
+    const time = this.context.currentTime;
+    this.masterGain.gain.cancelScheduledValues(time);
+    this.masterGain.gain.setTargetAtTime(this.enabled ? this.volume : 0, time, 0.012);
   }
 
   private ensureContext(): AudioContext | null {
@@ -71,6 +94,9 @@ export class SoundManager {
     if (!this.context) {
       try {
         this.context = new AudioContextClass();
+        this.masterGain = this.context.createGain();
+        this.masterGain.gain.value = this.enabled ? this.volume : 0;
+        this.masterGain.connect(this.context.destination);
       } catch {
         return null;
       }
@@ -84,11 +110,11 @@ export class SoundManager {
   play(name: SoundName): void {
     if (!this.enabled) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const last = this.lastPlayed.get(name) ?? 0;
+    const last = this.lastPlayed.get(name) ?? -Infinity;
     if (name !== 'victory' && name !== 'defeat' && now - last < 55) return;
     this.lastPlayed.set(name, now);
     const context = this.ensureContext();
-    if (!context) return;
+    if (!context || !this.masterGain) return;
     const tones = TONES[name];
     const baseTime = context.currentTime;
     for (const tone of tones) {
@@ -103,10 +129,15 @@ export class SoundManager {
           start + tone.duration,
         );
       }
-      gain.gain.setValueAtTime(tone.volume, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(tone.volume, start + 0.009);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + tone.duration);
       oscillator.connect(gain);
-      gain.connect(context.destination);
+      gain.connect(this.masterGain);
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        gain.disconnect();
+      };
       oscillator.start(start);
       oscillator.stop(start + tone.duration + 0.02);
     }
