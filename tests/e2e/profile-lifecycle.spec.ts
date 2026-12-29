@@ -24,8 +24,8 @@ test('a fresh browser creates a pronounceable starter name and keeps it after re
 }) => {
   await startGame(page);
   const displayedName = page.locator('.game-topbar .eyebrow');
-  const name = (await displayedName.innerText()).trim();
-  expect(name).toMatch(/^[a-záéíóöőúüű]{3,7}$/i);
+  const name = ((await displayedName.textContent()) ?? '').trim();
+  expect(name).toMatch(/^[A-ZÁÉÍÓÖŐÚÜŰ][a-záéíóöőúüű]{2,6}$/);
   expect(name).toMatch(/[aáeéiíoóöőuúüű]/i);
   expect(name).toMatch(/[b-df-hj-np-tv-z]/i);
   expect(name).not.toBe('Ábel');
