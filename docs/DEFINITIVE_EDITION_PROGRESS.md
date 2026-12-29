@@ -37,7 +37,7 @@ A 14 stratégia 10 profilmagon és négy nehézségen futott. A szimulátor a j�
 | Végtelen | 73/140 | 16838 |
 | **Összesen** | **443/560** | **29775** |
 
-- A hat mezőre gyűjtő stratégia mind a tíz Könnyű és mind a tíz Normál futásban teljesítette a bővítést. Az érintett Nehéz és Végtelen futások öt mezőt szereztek. A teljes ár 210 000 arany. A szimuláció célzott hullámismétlésből és a kampányjutalmakból fedezte.
+- A hat mezőre gyűjtő stratégia mind a tíz Könnyű és mind a tíz Normál futásban teljesítette a bővítést. Az érintett Nehéz és Végtelen futások öt mezőt szereztek. A teljes ár a mérés idején 210 000 arany volt. A szimuláció célzott hullámismétlésből és a kampányjutalmakból fedezte.
 - A vegyes sereget és a pajzsot merev szabályokkal használó bot a Normál 40. hullámon rendszeresen elakadt. A Végtelen leggyakoribb elakadása a 10. hullám, a Nehéz módban a 100. hullám a szimulált stratégiák egyik komoly akadálya.
 - A bolti árak, a hat bővítés ára és a Normál/Nehéz vereségjutalom 50/30 arany értéke maradt. A csata változatosságát az időzíthető Őrzőpajzs adja. Az ellenfelek sebzéséhez, HP-jához és a bossok időzítéséhez nem nyúltunk balanszkísérletként.
 - Jelentések a helyi vizualizációs mappában `final-balance-{easy,normal,hard,extreme}.json`. A teljes minta újrafuttatható PowerShellben a `BALANCE_SEEDS=10` és a `BALANCE_DIFFICULTIES=easy,normal,hard,extreme` környezeti változókkal.
@@ -144,3 +144,7 @@ Az induláskor az előfizetésben foglalt keret elérhető volt. A kiinduló pro
 - A helyi felvételek a beszélgetés vizualizációs mappájában találhatók. A `final-presentation/boss-100.webm` a 100. hullámot mutatja, a `final-presentation/boss-100-audio.wav` a játék saját hangcsatornáját rögzíti a finálé alatt. A `final-mobile/late-96-mobile.webm` a 96. hullám érintéses próbája, az `after-scenarios/fresh-run.webm` az 1–10. hullámos menet. A videón egymást követő képkockákon ellenőriztem a boss utolsó találatát, a túlélők mozdulatát és a győzelmi effekteket. A normál, boss- és fináléjel eltérő hangrétegei a böngészőben elindultak. A finálé hangfelvétele mérhető jelet adott túlvezérlés nélkül.
 
 A végleges production build, a csomagolt eszközök és a buildfüggő offline gyorsítótár ellenőrzése, az ESLint és mind a 470 Vitest-teszt sikeres. Az utolsó mobilos optimalizálás után megismételt teljes böngészős futásban 142 eset átment, 20 eset eszköz vagy külön QA-kapcsoló szerint kimaradt. A módosítások a helyi munkafában vannak. A tesztprofilok külön böngészős tárhelyet használtak.
+
+## Bővítőmezők árai nehézség szerint
+
+Normálon a hat mező ára sorrendben 5 000, 6 500, 8 000, 9 500, 11 000 és 12 500 arany, összesen 52 500. Könnyűn 10% kedvezmény jár, Nehézen 10%, Végtelenen 20% a felár. A bolt a vásárláskor kiválasztott nehézség és a már feloldott mezők száma alapján jeleníti meg és vonja le a következő mező árát.

@@ -282,7 +282,7 @@ export function purchaseExpansion(
   profile: PlayerProfile,
   now = Date.now(),
 ): Result<ExpansionPurchaseOutcome> {
-  const cost = nextExpansionCost(profile.expansionCells);
+  const cost = nextExpansionCost(profile.expansionCells, profile.settings.difficulty);
   if (cost === null) return fail('max-expansion');
   if (profile.coins < cost) return fail('insufficient-coins');
   const nextCount = expansionCellCount(profile.expansionCells) + 1;
