@@ -227,8 +227,7 @@ test('a stale legacy record cannot resurrect a deleted profile', async ({ page }
   await page.getByTestId('game-menu').click();
   await page.getByTestId('menu-profiles').click();
   await page
-    .locator('.profile-card')
-    .filter({ hasText: 'Ábel' })
+    .locator('.profile-card--active')
     .getByRole('button', { name: 'Játékos törlése' })
     .click();
   await page.getByTestId('delete-profile-modal').getByRole('button', { name: 'Törlés' }).click();

@@ -19,6 +19,24 @@ async function storedProfileCount(page: Page): Promise<number> {
   });
 }
 
+test('a fresh browser creates a pronounceable starter name and keeps it after reload', async ({
+  page,
+}) => {
+  await startGame(page);
+  const displayedName = page.locator('.game-topbar .eyebrow');
+  const name = ((await displayedName.textContent()) ?? '').trim();
+  expect(name).toMatch(/^[A-ZÁÉÍÓÖŐÚÜŰ][a-záéíóöőúüű]{2,6}$/);
+  expect(name).toMatch(/[aáeéiíoóöőuúüű]/i);
+  expect(name).toMatch(/[b-df-hj-np-tv-z]/i);
+  expect(name).not.toBe('Ábel');
+  expect(await storedProfileCount(page)).toBe(1);
+
+  await page.reload();
+  await page.getByTestId('menu-continue').click();
+  await expect(displayedName).toHaveText(name);
+  expect(await storedProfileCount(page)).toBe(1);
+});
+
 test('double-clicking profile creation cannot store more than three profiles', async ({ page }) => {
   await startGame(page);
   await page.getByTestId('game-menu').click();
