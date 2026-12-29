@@ -3,7 +3,7 @@ import {
   resolveBattleRewards,
   resolveDefeatRewards,
 } from '../../src/game/commands/profileCommands';
-import { ENEMY_DEFINITIONS } from '../../src/game/domain/enemies';
+import { ENEMY_DEFINITIONS, enemyStats } from '../../src/game/domain/enemies';
 import { resolveWave } from '../../src/game/domain/mirrorInvasion';
 import {
   FIRST_MULTIVERSE_WAVE,
@@ -57,6 +57,29 @@ describe('Super Boss Multiverse', () => {
         }
       }
     }
+  });
+
+  it('gives opening bosses full strength regardless of how many spawn together', () => {
+    const bossLevels = new Map<string, number>();
+    for (const profileId of ['multiverse-audit-0', 'multiverse-audit-1', 'multiverse-audit-2']) {
+      for (const waveId of [101, 107]) {
+        const wave = getWaveForProfile(profileId, waveId)!;
+        for (const boss of wave.enemies.filter(({ typeId }) => ENEMY_DEFINITIONS[typeId].isBoss)) {
+          expect(enemyStats(boss.typeId, boss.level).maxHp).toBeGreaterThanOrEqual(45_000);
+          const waveBoss = `${waveId}/${boss.typeId}`;
+          expect(boss.level).toBe(bossLevels.get(waveBoss) ?? boss.level);
+          bossLevels.set(waveBoss, boss.level);
+        }
+      }
+    }
+  });
+
+  it('preserves the strength of the highest-level bosses in an existing late wave', () => {
+    const wave = getWaveForProfile('multiverse-audit-0', 998)!;
+    const gorilla = wave.enemies.find(({ typeId }) => typeId === 'mega-brainrot-gorilla')!;
+    const healer = wave.enemies.find(({ typeId }) => typeId === 'chaos-twin-healer')!;
+    expect(gorilla.level).toBeGreaterThanOrEqual(20);
+    expect(healer.level).toBeGreaterThanOrEqual(25);
   });
 
   it('keeps a profile’s formation on replay and keeps the initial enemy count with expansion', () => {

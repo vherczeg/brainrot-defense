@@ -121,14 +121,18 @@ export function multiverseWaveForProfile(profileId: string, waveId: number): Wav
   const bossCount = OPENING_BOSS_COUNTS[offset] ?? 2 + Math.floor(random() * 4);
   const bossTypes = finale ? FINALE_BOSSES : chooseBosses(bossCount, random);
 
-  // Split the encounter's health budget across the selected bosses so a larger group
-  // changes the tactical problem without multiplying the entire wave's health.
-  const baseBudget = 53000 + 32000 * Math.min(1, offset / 19) + 770000 * progress ** 1.55;
-  const budget = baseBudget * (finale ? 1.18 : 1 + (bossTypes.length - 2) * 0.07);
+  const fullStrengthHp = 52_000 + 68_000 * progress;
+  const lateWaveBudget = 53_000 + 32_000 * Math.min(1, offset / 19) + 770_000 * progress ** 1.55;
+  const encounterBudget = lateWaveBudget * (finale ? 1.18 : 1 + (bossTypes.length - 2) * 0.07);
   const enemies: WaveEnemyConfig[] = bossTypes.map((typeId, index) => {
     const definition = ENEMY_DEFINITIONS[typeId];
-    const targetHp = (budget / bossTypes.length) * (index === 0 ? 1.25 : 0.94);
-    const level = levelForHp(typeId, targetHp * (1 - 0.5 * definition.armor));
+    const individualHp = typeId === 'mega-chaos-king' ? fullStrengthHp * 1.25 : fullStrengthHp;
+    // Keep previously stronger encounters while giving every boss its own wave-based minimum.
+    const existingHp =
+      (encounterBudget / bossTypes.length) *
+      (index === 0 ? 1.25 : 0.94) *
+      (1 - 0.5 * definition.armor);
+    const level = levelForHp(typeId, Math.max(individualHp, existingHp));
     return {
       typeId,
       level,
