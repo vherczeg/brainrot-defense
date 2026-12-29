@@ -445,6 +445,7 @@ function applyDamage(
     at: pointOf(target),
     source,
     blocked: amount === 0,
+    ...(source === 'attack' && multiplier > 1 ? { amplified: true } : {}),
   });
 
   if (

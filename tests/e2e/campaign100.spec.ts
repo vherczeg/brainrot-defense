@@ -113,7 +113,7 @@ test('previews the new right-flank pressure on Normal wave 12', async ({ page },
   await expect(preview.getByTestId('wave-modifier')).toContainText('Sebes szél');
 });
 
-test('announces a surprise boss and pays the reward shown in the preview', async ({ page }, testInfo) => {
+test('announces a surprise boss and saves its reward once when the celebration is skipped', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'Desktop surprise boss verification');
   // Profile 'surprise-e2e' deterministically gets a surprise boss on wave 16.
   await importProfile(
@@ -123,6 +123,7 @@ test('announces a surprise boss and pays the reward shown in the preview', async
       currentWave: 16,
       unlockedWave: 16,
       completedWaves: Array.from({ length: 15 }, (_, index) => index + 1),
+      settings: { soundEnabled: false, reducedMotion: false, battleSpeed: 2, difficulty: 'normal' },
     }),
   );
 
@@ -130,8 +131,40 @@ test('announces a surprise boss and pays the reward shown in the preview', async
   await expect(page.locator('.wave-preview')).toContainText('Rém Álomlepke');
   await expect(page.locator('.wave-preview__footer')).toContainText(/1\s?013/);
   await page.getByTestId('battle-button').click();
-  await expect(page.getByTestId('result-title')).toContainText('16. hullám teljesítve!');
+  const overlay = page.getByTestId('result-overlay');
+  await expect(overlay.getByTestId('result-title')).toContainText('16. hullám teljesítve!');
+  await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute('data-victory-tier', 'surprise');
+  await expect(overlay.getByTestId('victory-banner')).toContainText('Rém Álomlepke');
+  await expect(overlay.getByTestId('result-first-boss')).toHaveCount(0);
+  await overlay.getByTestId('result-skip-celebration').click();
+  await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute('data-celebrating', 'false');
+  await expect(overlay.locator('.victory-confetti, .reward-coins')).toHaveCount(0);
+  await expect(overlay.getByTestId('result-xp-total').locator('[aria-hidden]')).toHaveText('Összesen +3600 TP');
+  await expect(overlay.getByTestId('result-next')).toBeFocused();
   await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '1001012');
+  await overlay.getByTestId('result-next').click();
+  await page.reload();
+  await page.getByTestId('menu-continue').click();
+  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '1001012');
+  await expect(page.locator('.game-topbar__title h1')).toContainText('17. hullám');
+});
+
+test('marks the first boss win for a profile even with system reduced motion', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Desktop first boss verification');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await importProfile(page, armyProfile({
+    currentWave: 10,
+    unlockedWave: 10,
+    completedWaves: Array.from({ length: 9 }, (_, index) => index + 1),
+    settings: { soundEnabled: false, reducedMotion: false, battleSpeed: 2, difficulty: 'normal' },
+  }));
+  await page.getByTestId('battle-button').click();
+  const overlay = page.getByTestId('result-overlay');
+  await expect(overlay.getByTestId('result-first-boss')).toContainText('első bossgyőzelmedet');
+  await expect(overlay.getByTestId('victory-banner')).toContainText('Mega Brainrot Gorilla');
+  await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute('data-victory-tier', 'boss');
+  await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute('data-celebrating', 'false');
+  await expect(overlay.locator('.victory-confetti, .reward-coins')).toHaveCount(0);
 });
 
 test('defeats the wave 100 Mega Chaos King and finishes the campaign', async ({
@@ -153,4 +186,8 @@ test('defeats the wave 100 Mega Chaos King and finishes the campaign', async ({
   await expect(page.getByTestId('result-overlay')).toBeVisible({ timeout: 120_000 });
   await expect(page.getByTestId('result-title')).toContainText('MINDEN HULLÁMOT TELJESÍTETTÉL');
   await expect(page.getByTestId('result-overlay')).toContainText('+5000');
+  const overlay = page.getByTestId('result-overlay');
+  await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute('data-victory-tier', 'finale');
+  await expect(overlay.getByTestId('victory-banner')).toContainText('Mega Káosz Király');
+  await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute('data-celebrating', 'false');
 });

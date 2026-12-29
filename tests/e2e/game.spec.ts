@@ -126,6 +126,8 @@ test('fights a real battle, rewards the player, and persists progress after relo
   await expect(page.getByTestId('result-first-bonus')).toContainText('+78');
   await expect(page.getByTestId('result-xp-reward')).toContainText('+75 TP / harcos');
   await expect(page.getByTestId('result-level-ups')).toContainText('SZINTLÉPÉS');
+  await expect(page.locator('[data-victory-tier]')).toHaveAttribute('data-victory-tier', 'normal');
+  await expect(page.getByTestId('result-xp-total').locator('[aria-hidden]')).toHaveText('Összesen +225 TP');
 
   await page.getByTestId('result-next').click();
   await expect(page.getByTestId('battle-button')).toBeVisible();
@@ -266,7 +268,7 @@ test('can merge two characters with a canvas drag gesture', async ({ page }, tes
   await expect(page.getByTestId('unit-inspector')).toContainText('2. rang');
 });
 
-test('shows the rewarded defeat screen and allows a free retry', async ({ page }, testInfo) => {
+test('shows defeat feedback and rewards and allows a free retry', async ({ page }, testInfo) => {
   await startGame(page);
   await page.getByTestId('game-menu').click();
   await page.getByTestId('menu-save').click();
@@ -316,6 +318,8 @@ test('shows the rewarded defeat screen and allows a free retry', async ({ page }
   await expect(page.getByTestId('result-overlay')).toBeVisible({ timeout: 90_000 });
   await expect(page.getByTestId('result-title')).toContainText('VERESÉG');
   await expect(page.getByTestId('result-overlay')).toContainText('+50');
+  await expect(page.getByTestId('result-overlay')).toContainText('Talpon maradt ellenfelek száma:');
+  await expect(page.getByTestId('result-overlay')).toContainText('Állíts Rinót a boss elé');
   await expect(page.getByTestId('result-defeat-xp')).toContainText('Harci tapasztalat');
   await expect(page.getByTestId('result-defeat-xp')).toContainText('42 TP / részt vevő harcos');
   await expect(page.getByTestId('result-defeat-xp-count')).toContainText(

@@ -24,7 +24,8 @@ import {
   unlockedExpansionColumns,
 } from '../game/domain/grid';
 import { createInitialProfile, DEFAULT_PROFILE_NAME, DEFAULT_SOUND_VOLUME } from '../game/domain/state';
-import { ENEMY_DEFINITIONS } from '../game/domain/enemies';
+import { encounterBosses } from '../game/domain/bossEncounter';
+import { getWaveForProfile } from '../game/domain/waves';
 import {
   MAX_DEFEAT_XP_REWARDS,
   MAX_PROFILES,
@@ -92,6 +93,7 @@ export interface BattleResultView {
   readonly comfortCoins: number;
   readonly firstCompletion: boolean;
   readonly firstCompletionBonus: number;
+  readonly firstBossVictory: boolean;
   readonly completedAllWaves: boolean;
   readonly nextWave: number;
   readonly xpPerUnit: number;
@@ -101,6 +103,9 @@ export interface BattleResultView {
   readonly persistenceError: boolean;
   readonly defeatXpCount: number;
   readonly defeatXpLimit: number;
+  readonly alliesAlive: number;
+  readonly rosterSize: number;
+  readonly enemiesAlive: number;
 }
 
 export interface PrepView {
@@ -121,9 +126,10 @@ export interface PrepView {
 
 export interface VisualEvent {
   readonly id: number;
-  readonly type: 'merge' | 'purchase' | 'move' | 'sell';
+  readonly type: 'merge' | 'purchase' | 'expansion' | 'move' | 'sell';
   readonly col: number;
   readonly row: number;
+  readonly mergeRank?: number;
 }
 
 export interface SellOfferView {
@@ -852,7 +858,12 @@ export class GameController {
     }
     const definition = CHARACTER_DEFINITIONS[outcome.value.merged.typeId];
     this.selectedId = outcome.value.merged.id;
-    this.pushVisualEvent('merge', outcome.value.merged.col, outcome.value.merged.row);
+    this.pushVisualEvent(
+      'merge',
+      outcome.value.merged.col,
+      outcome.value.merged.row,
+      outcome.value.merged.mergeRank,
+    );
     this.sound.play('merge');
     this.showToastKey(
       'toastMerged',
@@ -966,7 +977,7 @@ export class GameController {
       return;
     }
     this.sound.play('buy');
-    this.pushVisualEvent('purchase', outcome.value.unlockedColumn, 5);
+    this.pushVisualEvent('expansion', outcome.value.unlockedColumn, 5);
     this.showToastKey(
       'toastExpansionPurchased',
       {
@@ -1107,9 +1118,7 @@ export class GameController {
     this.battleWaveId = wave.id;
     this.lastFrameTime = 0;
     this.battleHud = buildHud(state, this.session);
-    this.sound.play(
-      wave.enemies.some((enemy) => ENEMY_DEFINITIONS[enemy.typeId].isBoss) ? 'boss' : 'click',
-    );
+    this.sound.play(encounterBosses(wave).length ? 'boss' : 'click');
     this.emit();
     this.startBattleLoop();
   }
@@ -1162,7 +1171,9 @@ export class GameController {
     if (this.battleResolved) return;
     this.battleResolved = true;
     this.stopBattleLoop();
-    const delay = this.profile?.settings.reducedMotion ? 150 : 850;
+    const reduced = this.profile?.settings.reducedMotion || prefersReducedMotion();
+    const boss = this.session?.getState().units.some((unit) => unit.isBoss);
+    const delay = reduced ? 150 : status === 'victory' && boss ? 930 : 430;
     this.endTimer = this.schedule(() => {
       this.endTimer = null;
       this.finishBattle(status);
@@ -1180,7 +1191,14 @@ export class GameController {
     const waveId = this.battleWaveId ?? this.profile.currentWave;
     const difficulty = this.session?.getState().difficulty ?? this.profile.settings.difficulty;
     const profileToken = this.profileChangeToken;
+    const summary = {
+      alliesAlive: this.battleHud?.alliesAlive ?? 0,
+      rosterSize: this.battleRoster.length,
+      enemiesAlive: this.battleHud?.enemiesAlive ?? 0,
+    };
     if (status === 'victory') {
+      const { profileId, completedWaves } = this.profile;
+      const bosses = encounterBosses(getWaveForProfile(profileId, waveId));
       const resolved = resolveBattleRewards(this.profile, waveId, this.battleRoster, this.now());
       if (!resolved.ok) {
         this.battleFinishing = false;
@@ -1192,6 +1210,7 @@ export class GameController {
           comfortCoins: 0,
           firstCompletion: false,
           firstCompletionBonus: 0,
+          firstBossVictory: false,
           completedAllWaves: false,
           nextWave: this.profile.currentWave,
           xpPerUnit: 0,
@@ -1201,6 +1220,7 @@ export class GameController {
           persistenceError: false,
           defeatXpCount: 0,
           defeatXpLimit: MAX_DEFEAT_XP_REWARDS,
+          ...summary,
         };
         this.phase = 'result';
         this.sound.play('victory');
@@ -1212,7 +1232,7 @@ export class GameController {
 
       const nextProfile = resolved.value.profile;
       const nextCompletedAllWaves =
-        nextProfile.completedWaves.includes(TOTAL_WAVES) &&
+        waveId === TOTAL_WAVES &&
         nextProfile.completedWaves.length >= TOTAL_WAVES;
       const result: BattleResultView = {
         outcome: 'victory',
@@ -1222,6 +1242,8 @@ export class GameController {
         comfortCoins: 0,
         firstCompletion: resolved.value.firstCompletion,
         firstCompletionBonus: resolved.value.firstCompletionBonus,
+        firstBossVictory: bosses.length > 0 && resolved.value.firstCompletion &&
+          !completedWaves.some((id) => encounterBosses(getWaveForProfile(profileId, id)).length > 0),
         completedAllWaves: nextCompletedAllWaves,
         nextWave: nextProfile.currentWave,
         xpPerUnit: resolved.value.xpPerUnit,
@@ -1234,6 +1256,7 @@ export class GameController {
         persistenceError: false,
         defeatXpCount: 0,
         defeatXpLimit: MAX_DEFEAT_XP_REWARDS,
+        ...summary,
       };
       const persistence = this.saveCriticalProfile(nextProfile);
       void persistence.then((saved) => {
@@ -1249,10 +1272,8 @@ export class GameController {
           if (stillActive) {
             this.result = result;
             this.phase = 'result';
-            this.sound.play('victory');
-            if (result.rewardCoins > 0) {
-              this.showToastKey('toastWaveReward', { coins: result.rewardCoins }, 'reward');
-            }
+            this.sound.play(result.completedAllWaves ? 'campaign-victory' :
+              bosses.length ? 'boss-victory' : 'victory');
             if (resolved.value.coinOverflow) {
               this.showToastKey('errorCoinOverflow', {}, 'error');
             }
@@ -1280,6 +1301,7 @@ export class GameController {
       comfortCoins: defeated.ok ? defeated.value.comfortCoins : 0,
       firstCompletion: false,
       firstCompletionBonus: 0,
+      firstBossVictory: false,
       completedAllWaves: false,
       nextWave: nextProfile.currentWave,
       xpPerUnit: defeated.ok ? defeated.value.xpPerUnit : 0,
@@ -1294,6 +1316,7 @@ export class GameController {
       persistenceError: false,
       defeatXpCount: defeated.ok ? defeated.value.defeatXpCountAfter : 0,
       defeatXpLimit: MAX_DEFEAT_XP_REWARDS,
+      ...summary,
     };
     if (!defeated.ok) {
       this.battleFinishing = false;
@@ -1401,6 +1424,7 @@ export class GameController {
 
   nextWave(): void {
     if (this.phase !== 'result' || !this.result) return;
+    this.sound.stopVictory();
     this.stopBattleLoop();
     this.session = null;
     this.battleHud = null;
@@ -1419,6 +1443,7 @@ export class GameController {
   }
 
   private stopBattle(): void {
+    this.sound.stopVictory();
     this.stopBattleLoop();
     if (this.endTimer) {
       this.cancelSchedule(this.endTimer);
@@ -1565,9 +1590,11 @@ export class GameController {
     this.emit();
   }
 
-  private pushVisualEvent(type: VisualEvent['type'], col: number, row: number): void {
+  private pushVisualEvent(type: VisualEvent['type'], col: number, row: number, mergeRank?: number): void {
     this.visualEventCounter += 1;
-    this.visualEvents.push({ id: this.visualEventCounter, type, col, row });
+    this.visualEvents.push({
+      id: this.visualEventCounter, type, col, row, ...(mergeRank === undefined ? {} : { mergeRank }),
+    });
     if (this.visualEvents.length > 20) this.visualEvents.shift();
   }
 
@@ -1636,6 +1663,10 @@ export class GameController {
   playSound(name: SoundName): void {
     if (this.profile && !this.profile.settings.soundEnabled) return;
     this.sound.play(name);
+  }
+
+  skipVictoryEffects(): void {
+    this.sound.stopVictory();
   }
 
   notify(messageKey: TranslationKey, tone: ToastTone = 'info', vars: TranslationVars = {}): void {

@@ -162,6 +162,9 @@ describe('Green Venom Falcon abilities', () => {
     expect(boss?.spinShield?.speedFactor).toBe(0.5);
     expect(boss?.spinShield?.vulnerableSec ?? 0).toBeGreaterThan(0);
     expect(boss?.hp ?? 0).toBeLessThan(bossHpBefore);
+    expect(result.events).toContainEqual(
+      expect.objectContaining({ type: 'damage', unitId: BOSS, amplified: true }),
+    );
   });
 
   it('freezes every combat unit for two seconds on arrival', () => {

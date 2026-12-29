@@ -190,6 +190,7 @@ function isCellEqual(a: Cell, b: Cell): boolean {
 }
 
 export class BattleScene extends Phaser.Scene {
+  private readonly systemReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly controller: GameController;
   private mode: Mode = 'none';
   private lastPrepVersion = -1;
@@ -304,7 +305,17 @@ export class BattleScene extends Phaser.Scene {
       .setOrigin(0.5, 0);
 
     // Apply pause/speed before Phaser advances its next animation frame.
-    const unsubscribeClock = this.controller.subscribe(() => this.syncAnimationClock());
+    let resultVisible = false;
+    const unsubscribeClock = this.controller.subscribe(() => {
+      const covered = this.controller.getSnapshot().phase === 'result';
+      if (covered !== resultVisible) {
+        resultVisible = covered;
+        // Keep the last battlefield frame behind the result without redrawing it.
+        if (covered) this.game.pause();
+        else this.game.resume();
+      }
+      this.syncAnimationClock();
+    });
     this.input.on('pointerdown', this.handlePointerDown, this);
     this.input.on('pointermove', this.handlePointerMove, this);
     this.input.on('pointerup', this.handlePointerUp, this);
@@ -352,8 +363,9 @@ export class BattleScene extends Phaser.Scene {
 
     if (this.mode === 'prep') {
       this.updatePrep(time, Math.min(0.05, delta / 1000));
-    } else {
-      const speed = snapshot.battle?.paused ? 0 : (snapshot.battle?.speed ?? 1);
+    } else if (snapshot.phase !== 'result') {
+      const speed = snapshot.battle?.status !== 'running' ? 1 :
+        snapshot.battle.paused ? 0 : snapshot.battle.speed;
       this.updateBattle(Math.min(0.05, delta / 1000) * speed);
     }
   }
@@ -799,7 +811,7 @@ export class BattleScene extends Phaser.Scene {
     if (snapshot.prepVersion !== this.lastPrepVersion) {
       this.renderPrep();
     }
-    const reduced = snapshot.activeProfile?.settings.reducedMotion ?? false;
+    const reduced = this.prefersReducedMotion();
     for (const view of this.unitViews.values()) {
       view.rig?.update(dt, 0, 0, reduced);
       // Grounded units stay visually anchored; only hovering creatures float gently.
@@ -979,7 +991,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private prefersReducedMotion(): boolean {
-    return this.controller.getSnapshot().activeProfile?.settings.reducedMotion ?? false;
+    return Boolean(this.controller.getSnapshot().activeProfile?.settings.reducedMotion ||
+      this.systemReducedMotion.matches);
   }
 
   private updateAnimatedCharacterLocomotion(
@@ -1259,7 +1272,12 @@ export class BattleScene extends Phaser.Scene {
             : event.source === 'spin-aura'
               ? '#b6ff7a'
               : undefined;
-        this.spawnDamageText(at, event.amount, reduced, damageColor);
+        const strong = event.source === 'attack' &&
+          (event.amplified || event.amount >= Math.max(20, event.maxHp * 0.28));
+        this.spawnDamageText(at, event.amount, reduced, damageColor, strong);
+        if (event.amplified && !reduced) {
+          this.spawnRing(at.px, at.py, 0xffda71, 34, 290);
+        }
         if (!reduced) {
           view?.rig?.act('hurt');
           if (view?.sprite && !view.rig) this.flashSprite(view.sprite);
@@ -1393,7 +1411,21 @@ export class BattleScene extends Phaser.Scene {
             '#ffe86b',
             30,
           );
-          if (!reduced) this.spawnVictoryBurst();
+          if (!reduced) {
+            const bosses = this.controller.getBattleState()?.units.filter(({ isBoss }) => isBoss);
+            const boss = bosses?.[0];
+            if (boss) {
+              const { accent, primary } = ENEMY_DEFINITIONS[boss.typeId as EnemyTypeId].colors;
+              for (const view of this.unitViews.values()) {
+                if (view.team === 'ally' && view.alive) {
+                  view.rig?.act('celebrate');
+                }
+              }
+              this.spawnVictoryBurst([0xffda71, accent, primary, 0xc98bff], 22);
+            } else {
+              this.spawnVictoryBurst([0xffda71, 0x9dffc9], 12);
+            }
+          }
         }
         break;
       }
@@ -1408,11 +1440,12 @@ export class BattleScene extends Phaser.Scene {
     const reduced = this.prefersReducedMotion();
     if (event.type === 'merge') {
       if (!reduced) this.spawnRing(x, y, 0xc067ff, 70, 420);
-      this.spawnFloatingText(x, y - 50, t('canvasMerge'), '#e2b6ff', 20);
+      this.spawnFloatingText(x, y - 50, t('canvasMergeRank', { rank: event.mergeRank ?? 2 }), '#f3ccff', 20);
       if (!reduced) this.spawnSparkleBurst(x, y, 0xc067ff, 10);
-    } else if (event.type === 'purchase') {
+    } else if (event.type === 'purchase' || event.type === 'expansion') {
       if (!reduced) this.spawnRing(x, y, 0x4cff9a, 54, 340);
-      this.spawnFloatingText(x, y - 44, '+1', '#9dffc9', 18);
+      this.spawnFloatingText(x, y - 44, t(event.type === 'expansion' ?
+        'canvasExpansionUnlocked' : 'canvasRecruited'), '#9dffc9', 17);
       if (!reduced) this.spawnSparkleBurst(x, y, 0x4cff9a, 7);
     } else if (event.type === 'sell') {
       if (!reduced) this.spawnRing(x, y, 0xffa35a, 46, 300);
@@ -1631,14 +1664,15 @@ export class BattleScene extends Phaser.Scene {
     amount: number,
     reduced = false,
     color?: string,
+    strong = false,
   ): void {
     const stagger = Math.random() * 22 - 11;
     const text = this.add
-      .text(at.px + stagger, at.py - 34, `-${amount}`, {
+      .text(at.px + stagger, at.py - 34, strong ? `✦ −${amount}` : `−${amount}`, {
         fontFamily: '"Trebuchet MS", "Segoe UI", sans-serif',
-        fontSize: amount > 30 ? '22px' : '18px',
+        fontSize: strong ? '24px' : '18px',
         fontStyle: 'bold',
-        color: color ?? (amount > 30 ? '#ffe86b' : '#ffffff'),
+        color: color ?? (strong ? '#ffe86b' : '#ffffff'),
         stroke: '#1c0a24',
         strokeThickness: 5,
       })
@@ -1754,11 +1788,10 @@ export class BattleScene extends Phaser.Scene {
     this.time.delayedCall(110, () => sprite.clearTint());
   }
 
-  private spawnVictoryBurst(): void {
+  private spawnVictoryBurst(colors: readonly number[], count: number): void {
     const centerX = BOARD_X + BOARD_WIDTH / 2;
     const centerY = BOARD_Y + BOARD_HEIGHT / 2;
-    const colors = [0xffd447, 0x6dffb0, 0xc98bff, 0x62e7ff, 0xff7a8e];
-    for (let index = 0; index < 26; index += 1) {
+    for (let index = 0; index < count; index += 1) {
       const color = colors[index % colors.length] ?? 0xffffff;
       const spark = this.add.circle(centerX, centerY, 5, color, 0.95);
       this.effectsLayer?.add(spark);

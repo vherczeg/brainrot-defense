@@ -148,6 +148,7 @@ export type BattleEvent =
       readonly at: BattlePoint;
       readonly source?: DamageSource;
       readonly blocked?: boolean;
+      readonly amplified?: boolean;
     }
   | {
       readonly type: 'death';
