@@ -182,12 +182,14 @@ export interface EarthquakeAbility {
   readonly freezeSec: number;
 }
 
-export interface HealAbility {
+export type HealAbility = {
   readonly intervalSec: number;
   readonly cooldownSec: number;
-  readonly attackFactor: number;
   readonly range: number;
-}
+} & (
+  | { readonly attackFactor: number; readonly targetMaxHpFraction?: never }
+  | { readonly attackFactor?: never; readonly targetMaxHpFraction: number }
+);
 
 export interface ThornsAbility {
   readonly factor: number;

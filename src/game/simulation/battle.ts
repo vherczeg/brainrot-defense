@@ -735,7 +735,11 @@ function healAction(unit: MutableUnit, units: readonly MutableUnit[], events: Ba
     }
   }
   if (!best) return;
-  const amount = Math.max(1, Math.round(unit.attack * ability.attackFactor));
+  const rawHeal =
+    ability.targetMaxHpFraction === undefined
+      ? unit.attack * ability.attackFactor
+      : best.maxHp * ability.targetMaxHpFraction;
+  const amount = Math.max(1, Math.round(rawHeal));
   best.hp = Math.min(best.maxHp, best.hp + amount);
   events.push({
     type: 'heal',

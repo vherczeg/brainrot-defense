@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { characterStats } from '../../src/game/domain/characters';
+import { getWave } from '../../src/game/domain/waves';
 import {
   createBattleState,
   entityDistance,
@@ -14,18 +15,41 @@ function allies(units: readonly BattleUnit[]) {
 }
 
 describe('new enemy abilities', () => {
-  it('healer mushroom restores hp of wounded allies', () => {
-    const wave = waveWith([
-      { typeId: 'healer-mushroom', level: 3, col: 2, row: 0 },
-      { typeId: 'mini-brainrot', level: 3, col: 4, row: 2 },
-    ]);
-    const result = runBattleToCompletion(
-      createBattleState([unit('unit-1', 'laser-crocodile', 2, 0, 3)], wave, 1),
-    );
-    const healer = result.state.units.find((entry) => entry.typeId === 'healer-mushroom');
-    expect(healer).toBeDefined();
-    expect(healer?.abilities.heal).not.toBeNull();
-  });
+  it.each([
+    ['normal', 2000, 490],
+    ['normal', 10, 10],
+    ['hard', 2000, 687],
+  ] as const)(
+    'heals the wave 100 king on %s by up to 1%% of max HP when missing %i HP',
+    (difficulty, missingHp, expectedHealing) => {
+      const wave = getWave(100);
+      if (!wave) throw new Error('missing wave 100');
+      const state = createBattleState(
+        [unit('unit-1', 'laser-crocodile', 2, 0, 3)],
+        wave,
+        1,
+        difficulty,
+      );
+      const king = state.units.find((entry) => entry.typeId === 'mega-chaos-king');
+      if (!king) throw new Error('missing Mega Chaos King');
+
+      const result = stepBattle({
+        ...state,
+        units: state.units.map((entry) => {
+          if (entry.typeId === 'healer-mushroom') return { ...entry, healCooldownSec: 0 };
+          if (entry.id === king.id) return { ...entry, hp: entry.maxHp - missingHp, frozenSec: 4 };
+          return { ...entry, frozenSec: 4 };
+        }),
+      });
+
+      expect(result.events.filter((event) => event.type === 'heal')).toMatchObject([
+        { targetId: king.id, hp: king.maxHp - missingHp + expectedHealing },
+      ]);
+      expect(
+        result.state.units.find((entry) => entry.typeId === 'healer-mushroom')?.healCooldownSec,
+      ).toBe(3);
+    },
+  );
 
   it('thorns damage melee attackers but not ranged ones', () => {
     const wave = waveWith([{ typeId: 'rock-toad', level: 5, col: 2, row: 0 }]);
