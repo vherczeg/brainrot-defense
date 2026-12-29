@@ -253,6 +253,7 @@ export const hu = {
   multiverseBossEntrance: '{count} főbossz érkezik!',
   multiverseBossVictory: '{count} főbossz legyőzve!',
   multiverseEnter: 'Belépés a Szuper Boss Multiverzumba',
+  multiverseEnterShort: 'Belépés a Multiverzumba',
   multiverseProgress: 'Multiverzum · {done} / {total} hullám teljesítve',
   multiverseBossCount: '{count} főbossz',
   multiverseChoice: 'Maradsz a 100. hullámon gyakorolni, vagy továbblépsz a Szuper Boss Multiverzumba?',

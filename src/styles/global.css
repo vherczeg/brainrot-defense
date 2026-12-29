@@ -2750,6 +2750,23 @@ ol {
   font-size: 0.88rem;
 }
 
+.result-campaign-choices {
+  flex: 0 0 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 9px;
+}
+
+.result-campaign-choices .button {
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .result-content .result-campaign-actions {
+    flex-direction: column;
+  }
+}
+
 .reward-box {
   position: relative;
   display: flex;

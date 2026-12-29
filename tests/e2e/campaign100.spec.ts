@@ -228,8 +228,26 @@ test('defeats the wave 100 Mega Chaos King at a saved 3× speed and finishes the
   await expect(overlay.getByTestId('victory-banner')).toContainText('Mega Káosz Király');
   await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute('data-celebrating', 'false');
   await expect(overlay).toContainText('Szuper Boss Multiverzumba');
-  await expect(overlay.getByTestId('result-next')).toHaveText('100. hullám gyakorlása');
-  await overlay.getByTestId('result-enter-multiverse').click();
+  const practice = overlay.getByTestId('result-next');
+  const multiverse = overlay.getByTestId('result-enter-multiverse');
+  const menu = overlay.getByTestId('result-menu');
+  await expect(practice).toHaveText('100. hullám gyakorlása');
+  await expect(multiverse).toBeFocused();
+  const desktopPractice = (await practice.boundingBox())!;
+  const desktopMultiverse = (await multiverse.boundingBox())!;
+  expect(desktopPractice.y).toBeCloseTo(desktopMultiverse.y, 0);
+  expect(desktopPractice.x + desktopPractice.width).toBeLessThan(desktopMultiverse.x);
+  expect((await menu.boundingBox())!.y).toBeGreaterThan(desktopMultiverse.y);
+
+  await page.setViewportSize({ width: 393, height: 851 });
+  const mobilePractice = (await practice.boundingBox())!;
+  const mobileMultiverse = (await multiverse.boundingBox())!;
+  expect(mobilePractice.x).toBeCloseTo(mobileMultiverse.x, 0);
+  expect(mobilePractice.y + mobilePractice.height).toBeLessThan(mobileMultiverse.y);
+  expect((await menu.boundingBox())!.y).toBeGreaterThan(mobileMultiverse.y);
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await multiverse.click();
   await expect(page.locator('.game-topbar h1')).toContainText('101. hullám');
   await expect(page.locator('.wave-preview')).toContainText('2 főellenfél és 6 kísérő');
   await expect(page.getByTestId('save-status')).toContainText('Elmentve');

@@ -280,17 +280,39 @@ export function ResultOverlay({
           </p>
         ) : null}
 
-        <div className="modal-actions">
-          {victory ? (
+        <div className={campaignFinale ? 'modal-actions result-campaign-actions' : 'modal-actions'}>
+          {campaignFinale ? (
+            <div className="result-campaign-choices">
+              <button
+                type="button"
+                className="button button--soft"
+                data-testid="result-next"
+                onClick={() => controller.enterGame(TOTAL_WAVES)}
+              >
+                {t('practiceFinal')}
+              </button>
+              <button
+                type="button"
+                className="button button--primary"
+                data-testid="result-enter-multiverse"
+                onClick={() => controller.enterMultiverse()}
+                ref={nextButton}
+                data-autofocus
+              >
+                <Icon name="boss-crown" size={18} />
+                {t('multiverseEnterShort')}
+              </button>
+            </div>
+          ) : victory ? (
             <button
               type="button"
               className="button button--primary"
-              onClick={() => campaignFinale ? controller.enterGame(TOTAL_WAVES) : controller.nextWave()}
+              onClick={() => controller.nextWave()}
               ref={nextButton}
               data-autofocus
               data-testid="result-next"
             >
-              {t(campaignFinale ? 'practiceFinal' : practice ? 'practiceAgain' : finale ? 'resultPlayAgain' : 'resultNextWave')}
+              {t(practice ? 'practiceAgain' : finale ? 'resultPlayAgain' : 'resultNextWave')}
               <Icon name="arrow-right" size={18} />
             </button>
           ) : (
@@ -304,12 +326,6 @@ export function ResultOverlay({
               {t('resultRetry')}
             </button>
           )}
-          {campaignFinale ? (
-            <button type="button" className="button button--primary" data-testid="result-enter-multiverse"
-              onClick={() => controller.enterMultiverse()}>
-              <Icon name="boss-crown" size={18} /> {t('multiverseEnter')}
-            </button>
-          ) : null}
           {practice ? (
             <button type="button" className="button button--soft" data-testid="result-back-to-campaign"
               onClick={() => controller.enterGame()}>
