@@ -1,5 +1,5 @@
 import { chapterOfWave } from '../game/domain/chapters';
-import { encounterBosses } from '../game/domain/bossEncounter';
+import { encounterBossCount, encounterBosses } from '../game/domain/bossEncounter';
 import { bossArmorBonus } from '../game/domain/difficulty';
 import { ENEMY_DEFINITIONS } from '../game/domain/enemies';
 import { isMultiverseWave } from '../game/domain/multiverse';
@@ -63,7 +63,7 @@ export function WavePreview({ profile, waveId }: { profile: PlayerProfile; waveI
         {wave.isBossWave || surpriseBoss ? (
           <span className="boss-chip">
             <Icon name="boss-crown" size={15} />
-            {multiverse ? t('multiverseBossCount', { count: bosses.length })
+            {multiverse ? t('multiverseBossCount', { count: encounterBossCount(wave) })
             : surpriseBoss ? t('surpriseBossLabel') : t('bossLabel')}
           </span>
         ) : null}

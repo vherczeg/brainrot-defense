@@ -3,6 +3,7 @@ import {
   resolveBattleRewards,
   resolveDefeatRewards,
 } from '../../src/game/commands/profileCommands';
+import { encounterBossCount } from '../../src/game/domain/bossEncounter';
 import { ENEMY_DEFINITIONS, enemyStats } from '../../src/game/domain/enemies';
 import { resolveWave } from '../../src/game/domain/mirrorInvasion';
 import {
@@ -24,12 +25,30 @@ import { profileWith, unit } from './testFixtures';
 
 const finished = (wave: number) => Array.from({ length: wave }, (_, index) => index + 1);
 const army = [unit('unit-1', 'laser-crocodile', 8, 2, 4, 60000)];
+const formationMilestones = [
+  [101, 8, 5],
+  [110, 9, 5],
+  [120, 10, 5],
+  [150, 11, 6],
+  [200, 12, 7],
+  [250, 13, 8],
+  [300, 14, 9],
+  [350, 15, 10],
+  [400, 16, 11],
+  [450, 17, 12],
+  [500, 18, 13],
+  [550, 18, 14],
+  [600, 18, 15],
+  [650, 18, 16],
+  [700, 18, 17],
+] as const;
+const descendingMilestones = [...formationMilestones].reverse();
 
 describe('Super Boss Multiverse', () => {
   it('builds every wave in a valid formation and limits conflicting boss roles', () => {
     const openingBossCounts = [2, 3, 2, 4, 4, 2, 5, 2, 4, 3, 5];
     for (const profileId of ['multiverse-teszt', 'viktor-demo']) {
-      for (let waveId = FIRST_MULTIVERSE_WAVE; waveId <= LAST_MULTIVERSE_WAVE; waveId += 1) {
+      for (let waveId = FIRST_MULTIVERSE_WAVE; waveId < LAST_MULTIVERSE_WAVE; waveId += 1) {
         const wave = getWaveForProfile(profileId, waveId);
         if (!wave) throw new Error(`Missing wave ${waveId}`);
         const bosses = wave.enemies.filter((enemy) => ENEMY_DEFINITIONS[enemy.typeId].isBoss);
@@ -38,25 +57,50 @@ describe('Super Boss Multiverse', () => {
         expect(new Set(wave.enemies.map(({ col, row }) => `${col}:${row}`)).size).toBe(
           wave.enemies.length,
         );
-        expect(new Set(bosses.map(({ typeId }) => typeId)).size).toBe(bosses.length);
+        const bossTypes = new Set(bosses.map(({ typeId }) => typeId));
+        for (const typeId of bossTypes) {
+          expect(bosses.filter((boss) => boss.typeId === typeId).length).toBeLessThanOrEqual(2);
+        }
         expect(
           roles.filter((ability) => ability?.heal || ability?.armorAura).length,
         ).toBeLessThanOrEqual(1);
         expect(roles.filter((ability) => ability?.summon).length).toBeLessThanOrEqual(1);
         const openingCount = openingBossCounts[waveId - FIRST_MULTIVERSE_WAVE];
         if (openingCount !== undefined) expect(bosses).toHaveLength(openingCount);
-        if (waveId === LAST_MULTIVERSE_WAVE) {
-          expect(bosses).toHaveLength(8);
-          expect(wave.enemies).toHaveLength(bosses.length);
-        } else {
-          expect(bosses.length).toBeGreaterThanOrEqual(2);
-          expect(bosses.length).toBeLessThanOrEqual(5);
-          expect(wave.enemies).toHaveLength(
-            waveId <= 109 ? 8 : waveId <= 119 ? 9 : waveId < 300 ? 10 : waveId < 600 ? 11 : 12,
-          );
-        }
+        const [, enemyCount, bossCap] = descendingMilestones.find(([start]) => waveId >= start)!;
+        expect(bosses.length).toBeGreaterThanOrEqual(2);
+        expect(bosses.length).toBeLessThanOrEqual(bossCap);
+        expect(wave.enemies).toHaveLength(enemyCount);
       }
     }
+  });
+
+  it('can roll the increased boss count at each milestone while keeping the result repeatable', () => {
+    for (const [waveId, enemyCount, bossCap] of formationMilestones.slice(3)) {
+      const counts = Array.from({ length: 64 }, (_, seed) => {
+        const wave = getWaveForProfile(`multiverse-density-${seed}`, waveId)!;
+        expect(wave.enemies).toHaveLength(enemyCount);
+        return encounterBossCount(wave);
+      });
+      expect(Math.max(...counts)).toBe(bossCap);
+      expect(Math.min(...counts)).toBeLessThan(bossCap);
+    }
+  });
+
+  it('fills all 18 enemy cells with nine matched boss pairs in the finale', () => {
+    const wave = getWaveForProfile('finale', LAST_MULTIVERSE_WAVE)!;
+    expect(encounterBossCount(wave)).toBe(18);
+    expect(wave.enemies).toHaveLength(18);
+    expect(new Set(wave.enemies.map(({ col, row }) => `${col}:${row}`)).size).toBe(18);
+    expect(wave.enemies.every(({ col, row }) => isValidEnemyPosition(col, row))).toBe(true);
+    const types = new Set(wave.enemies.map(({ typeId }) => typeId));
+    expect(types.size).toBe(9);
+    for (const typeId of types) {
+      const pair = wave.enemies.filter((enemy) => enemy.typeId === typeId);
+      expect(pair).toHaveLength(2);
+      expect(pair[0]!.level).toBe(pair[1]!.level);
+    }
+    expect(wave.enemies.filter(({ typeId }) => typeId === 'mega-chaos-king')).toHaveLength(2);
   });
 
   it('gives opening bosses full strength regardless of how many spawn together', () => {

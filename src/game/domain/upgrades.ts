@@ -70,6 +70,16 @@ export function upgradeHpMultiplier(profile: {
   return 1 + UPGRADE_DEFINITIONS['army-hp'].levelFactor * level;
 }
 
+export function armyUpgradedStats(
+  stats: { readonly attack: number; readonly maxHp: number },
+  profile: { readonly upgrades: Readonly<Record<string, number>> },
+) {
+  return {
+    attack: Math.min(1_000_000_000, Math.round(stats.attack * upgradeAttackMultiplier(profile))),
+    maxHp: Math.min(1_000_000_000, Math.round(stats.maxHp * upgradeHpMultiplier(profile))),
+  };
+}
+
 export function maxUpgradeLevelReached(
   profile: { readonly upgrades: Readonly<Record<string, number>> },
   kind: UpgradeKind,

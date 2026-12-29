@@ -1623,6 +1623,7 @@ ol {
 
 .upgrade-card__title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -1630,6 +1631,13 @@ ol {
 .upgrade-card__name {
   font-size: 0.84rem;
   font-weight: 900;
+}
+
+.upgrade-card__effect {
+  margin: 4px 0 0;
+  color: var(--gold);
+  font-size: 0.75rem;
+  font-weight: 800;
 }
 
 .upgrade-card__description {
@@ -1857,6 +1865,19 @@ ol {
   font-size: 1rem;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
+}
+
+.stat-grid__breakdown {
+  display: grid;
+  gap: 2px;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.stat-grid__breakdown > :last-child {
+  color: var(--blue);
 }
 
 .special-box {

@@ -10,10 +10,12 @@ function color(value: number): string {
 
 export function VictoryEffects({
   bosses,
+  bossCount,
   finale,
   active,
 }: {
   bosses: readonly EnemyDefinition[];
+  bossCount: number;
   finale: boolean;
   active: boolean;
 }) {
@@ -37,7 +39,7 @@ export function VictoryEffects({
         </div>
         <div>
           <p className="victory-banner__label">
-            {bosses.length > 1 && !finale ? t('multiverseBossVictory', { count: bosses.length }) : t(
+            {bossCount > 1 ? t('multiverseBossVictory', { count: bossCount }) : t(
               finale
                 ? 'resultFinalBanner'
                 : boss.isSurpriseBoss

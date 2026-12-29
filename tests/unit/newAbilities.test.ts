@@ -130,6 +130,22 @@ describe('new enemy abilities', () => {
     expect(spawned.every((entry) => entry.team === 'enemy')).toBe(true);
   });
 
+  it('reserves different cells and IDs when two kings summon on the same tick', () => {
+    const wave = waveWith([
+      { typeId: 'mega-chaos-king', level: 13, col: 2, row: 0 },
+      { typeId: 'mega-chaos-king', level: 13, col: 4, row: 0 },
+    ]);
+    const state = createBattleState([unit('unit-1', 'armored-rhino', 10, 0, 5)], wave, 1);
+    const step = stepBattle({
+      ...state,
+      units: state.units.map((entry) => ({ ...entry, summonTimerSec: 0 })),
+    });
+    const spawns = step.events.filter((event) => event.type === 'summon');
+    expect(spawns).toHaveLength(2);
+    expect(new Set(spawns.map((event) => event.spawnedId)).size).toBe(2);
+    expect(new Set(spawns.map(({ at }) => `${at.x}:${at.y}`)).size).toBe(2);
+  });
+
   it('a level-nine bomb imp bursts once and damages defenders within two cells', () => {
     const wave = waveWith([
       { typeId: 'bomb-imp', level: 9, col: 2, row: 2 },

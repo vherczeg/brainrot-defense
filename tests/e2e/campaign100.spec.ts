@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openAccessiblePlacement } from './helpers';
 
 function envelope(profile: Record<string, unknown>) {
   return {
@@ -71,21 +72,39 @@ test('shows all four difficulty options in the selector', async ({ page }, testI
 });
 
 test('offers the army upgrade shop and purchases a level', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'chromium', 'Desktop upgrade shop verification');
   await importProfile(
     page,
     armyProfile({
       currentWave: 30,
       unlockedWave: 30,
       completedWaves: Array.from({ length: 29 }, (_, index) => index + 1),
+      upgrades: { 'army-attack': 21, 'army-hp': 21 },
+      characters: [{ id: 'unit-1', typeId: 'frost-owl', mergeRank: 10, totalXp: 245025, col: 5, row: 3 }],
     }),
+    testInfo.project.name === 'chromium',
   );
 
-  await expect(page.getByTestId('upgrade-army-attack')).toBeVisible();
-  await expect(page.getByTestId('upgrade-army-hp')).toBeVisible();
+  const attackUpgrade = page.getByTestId('upgrade-army-attack');
+  const hpUpgrade = page.getByTestId('upgrade-army-hp');
+  await expect(attackUpgrade).toContainText('Támadás +105% az alapértékhez');
+  await expect(hpUpgrade).toContainText('Életerő +105% az alapértékhez');
+  await expect(attackUpgrade).toContainText('22. szint · +110% összesen');
+  await openAccessiblePlacement(page);
+  await page.getByTestId('accessible-unit-unit-1').click();
+  const attack = page.getByTestId('inspector-attack');
+  const hp = page.getByTestId('inspector-hp');
+  await expect(attack).toContainText('3372');
+  await expect(attack).toContainText('Alap 1645');
+  await expect(attack).toContainText('+1727 a seregfejlesztésből');
+  await expect(hp).toContainText(/42\s999/);
+  await expect(hp).toContainText(/Alap 20\s975/);
+  await expect(hp).toContainText(/\+22\s024 a seregfejlesztésből/);
 
   await page.getByTestId('upgrade-buy-army-attack').click();
-  await expect(page.getByTestId('upgrade-army-attack')).toContainText('13. szint');
+  await expect(attackUpgrade).toContainText('Támadás +110% az alapértékhez');
+  await expect(attackUpgrade).toContainText('23. szint · +115% összesen');
+  await expect(attack).toContainText('3455');
+  await expect(hp).toContainText(/42\s999/);
 });
 
 test('shows the chapter and modifier on the wave preview', async ({ page }, testInfo) => {
@@ -260,6 +279,23 @@ test('defeats the wave 100 Mega Chaos King at a saved 3× speed and finishes the
   });
   await page.getByTestId('result-next').click();
   await expect(page.locator('.game-topbar h1')).toContainText('102. hullám');
+});
+
+test('previews nine boss pairs and announces all 18 bosses in the finale', async ({ page }) => {
+  await importProfile(page, armyProfile({
+    currentWave: 999,
+    unlockedWave: 999,
+    completedWaves: Array.from({ length: 998 }, (_, index) => index + 1),
+  }), false);
+
+  const preview = page.locator('.wave-preview');
+  await expect(preview.locator('.boss-chip')).toHaveText('18 főbossz');
+  await expect(preview).toContainText('mind a 18 ellenséges mezőt');
+  const stacks = preview.locator('.enemy-stack');
+  await expect(stacks).toHaveCount(9);
+  await expect(stacks.filter({ hasText: '×2' })).toHaveCount(9);
+  await page.getByTestId('battle-button').click();
+  await expect(page.getByTestId('boss-entrance')).toContainText('18 főbossz érkezik!');
 });
 
 test('can practice a completed campaign or Multiverse wave and return to the saved frontier', async ({

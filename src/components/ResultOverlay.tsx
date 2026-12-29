@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGameController } from '../app/ControllerContext';
 import type { BattleResultView } from '../app/controller';
-import { encounterBosses } from '../game/domain/bossEncounter';
+import { encounterBossCount, encounterBosses } from '../game/domain/bossEncounter';
 import { CHARACTER_DEFINITIONS } from '../game/domain/characters';
 import { DIFFICULTY_IDS } from '../game/domain/difficulty';
 import { MAX_DEFEAT_AID_REWARDS, TOTAL_WAVES } from '../game/domain/types';
@@ -122,7 +122,7 @@ export function ResultOverlay({
         </div>
 
         {bossVictory ? (
-          <VictoryEffects bosses={bosses} finale={finale} active={celebrating} />
+          <VictoryEffects bosses={bosses} bossCount={encounterBossCount(wave)} finale={finale} active={celebrating} />
         ) : null}
         {bossVictory && result.firstBossVictory ? (
           <p className="result-first-boss" data-testid="result-first-boss">

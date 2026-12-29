@@ -108,6 +108,7 @@ export function ShopPanel({ profile, waveId }: { profile: PlayerProfile; waveId:
             const definition = UPGRADE_DEFINITIONS[kind];
             const level = upgradeLevel(profile, kind);
             const maxed = maxUpgradeLevelReached(profile, kind);
+            const stat = t(kind === 'army-attack' ? 'statAttack' : 'statHp');
             const cost = maxed ? 0 : upgradeCost(kind, level);
             const tooExpensive = !maxed && profile.coins < cost;
             return (
@@ -115,12 +116,19 @@ export function ShopPanel({ profile, waveId }: { profile: PlayerProfile; waveId:
                 <div className="upgrade-card__body">
                   <div className="upgrade-card__title-row">
                     <h3 className="upgrade-card__name">{definition.nameHu}</h3>
-                    <span className="rank-chip">
-                      {maxed ? t('upgradeMaxLabel') : t('upgradeLevelLabel', { level: level + 1 })}
-                    </span>
                     <span className="level-chip">{t('upgradeLevelLabel', { level })}</span>
                   </div>
-                  <p className="upgrade-card__description">{definition.descriptionHu}</p>
+                  <p className="upgrade-card__effect">
+                    {t('upgradeCurrentEffect', { stat, percent: Math.round(level * definition.levelFactor * 100) })}
+                  </p>
+                  {maxed ? null : (
+                    <p className="upgrade-card__description">
+                      {t('upgradeNextEffect', {
+                        level: level + 1,
+                        percent: Math.round((level + 1) * definition.levelFactor * 100),
+                      })}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"

@@ -3,7 +3,7 @@ import { characterLevelFromXp } from '../domain/progression';
 import { ENEMY_DEFINITIONS, enemyAbilities } from '../domain/enemies';
 import { enemyStatsForDifficulty } from '../domain/difficulty';
 import { waveModifierConfig } from '../domain/modifiers';
-import { upgradeAttackMultiplier, upgradeHpMultiplier } from '../domain/upgrades';
+import { armyUpgradedStats } from '../domain/upgrades';
 import { getWave } from '../domain/waves';
 import {
   BOARD_COLS,
@@ -134,8 +134,6 @@ export function createBattleState(
   upgrades: Readonly<Record<string, number>> = {},
 ): BattleState {
   const modifier = waveModifierConfig(wave.modifier);
-  const attackUpgrade = upgradeAttackMultiplier({ upgrades });
-  const hpUpgrade = upgradeHpMultiplier({ upgrades });
 
   const earthquakeFreezeSec = wave.enemies.reduce((longest, config) => {
     const freezeSec = enemyAbilities(config.typeId).earthquake?.freezeSec ?? 0;
@@ -145,8 +143,7 @@ export function createBattleState(
   const allyUnits: BattleUnit[] = characters.map((character) => {
     const definition = characterStats(character.typeId, character.mergeRank, character.totalXp);
     const position = cellCenter(character.col, character.row);
-    const attack = Math.min(1_000_000_000, Math.round(definition.attack * attackUpgrade));
-    const maxHp = Math.min(1_000_000_000, Math.round(definition.maxHp * hpUpgrade));
+    const { attack, maxHp } = armyUpgradedStats(definition, { upgrades });
     const slowAbility =
       character.typeId === 'frost-owl'
         ? { attackIntervalFactor: 1.6, moveSpeedFactor: 0.6, durationSec: 3 }
@@ -803,6 +800,8 @@ function summonAction(
   unit: MutableUnit,
   state: BattleState,
   units: readonly MutableUnit[],
+  pending: readonly SummonSpawn[],
+  nextSummonId: number,
 ): SummonSpawn | null {
   const ability = unit.abilities.summon;
   if (!ability || unit.summonRemaining <= 0) return null;
@@ -817,19 +816,17 @@ function summonAction(
   let cell = null;
   for (const candidate of ability.spawnCells) {
     const center = cellCenter(candidate.col, candidate.row);
-    const occupied = units.some(
-      (other) =>
-        other.alive &&
-        other.team === 'enemy' &&
-        Math.hypot(other.x - center.x, other.y - center.y) < SUMMON_OCCUPANCY_RADIUS,
-    );
-    if (!occupied) {
+    const occupiesCell = (other: MutableUnit) =>
+      other.alive &&
+      other.team === 'enemy' &&
+      Math.hypot(other.x - center.x, other.y - center.y) < SUMMON_OCCUPANCY_RADIUS;
+    if (!units.some(occupiesCell) && !pending.some(({ unit: spawned }) => occupiesCell(spawned))) {
       cell = center;
       break;
     }
   }
   if (!cell) return null;
-  const spawnedId = `enemy-${state.waveId}-summon-${state.nextSummonId}`;
+  const spawnedId = `enemy-${state.waveId}-summon-${nextSummonId}`;
   const spawned: MutableUnit = {
     id: spawnedId,
     team: 'enemy',
@@ -983,7 +980,7 @@ export function stepBattle(state: BattleState): BattleStepResult {
     if (unit.abilities.summon && unit.summonRemaining > 0) {
       unit.summonTimerSec = Math.max(0, unit.summonTimerSec - FIXED_TICK_SECONDS);
       if (unit.summonTimerSec <= 1e-9) {
-        const spawn = summonAction(unit, state, units);
+        const spawn = summonAction(unit, state, units, spawns, nextSummonId);
         if (spawn) {
           spawns.push(spawn);
           unit.summonRemaining -= 1;
