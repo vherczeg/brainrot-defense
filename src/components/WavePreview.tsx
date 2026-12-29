@@ -1,5 +1,6 @@
 import { chapterOfWave } from '../game/domain/chapters';
 import { encounterBosses } from '../game/domain/bossEncounter';
+import { bossArmorBonus } from '../game/domain/difficulty';
 import { ENEMY_DEFINITIONS } from '../game/domain/enemies';
 import { waveModifierConfig } from '../game/domain/modifiers';
 import { isSurpriseBossWaveFor } from '../game/domain/surpriseBosses';
@@ -92,6 +93,7 @@ export function WavePreview({ profile }: { profile: PlayerProfile }) {
       <div className="enemy-stack-list" aria-label={t('wavePreviewTitle')}>
         {[...stacks.values()].map((stack) => {
           const definition = ENEMY_DEFINITIONS[stack.typeId];
+          const armorBonus = bossArmorBonus(stack.typeId, wave.id);
           return (
             <div className="enemy-stack" key={`${stack.typeId}-${stack.level}`}>
               <CreatureAvatar
@@ -106,6 +108,11 @@ export function WavePreview({ profile }: { profile: PlayerProfile }) {
                   {t('levelShort')} {stack.level}
                   {stack.count > 1 ? ` · ×${stack.count}` : ''}
                 </span>
+                {armorBonus > 0 ? (
+                  <span className="enemy-stack__meta" data-testid="boss-armor-bonus">
+                    {t('waveBossArmorBonus', { points: Math.round(armorBonus * 100) })}
+                  </span>
+                ) : null}
               </div>
             </div>
           );

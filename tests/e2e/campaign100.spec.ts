@@ -129,6 +129,7 @@ test('announces a surprise boss and saves its reward once when the celebration i
 
   await expect(page.locator('.wave-preview .boss-chip')).toContainText('MEGLEPETÉS');
   await expect(page.locator('.wave-preview')).toContainText('Rém Álomlepke');
+  await expect(page.getByTestId('boss-armor-bonus')).toHaveCount(0);
   await expect(page.locator('.wave-preview__footer')).toContainText(/1\s?013/);
   await page.getByTestId('battle-button').click();
   const overlay = page.getByTestId('result-overlay');
@@ -167,6 +168,23 @@ test('marks the first boss win for a profile even with system reduced motion', a
   await expect(overlay.locator('.victory-confetti, .reward-coins')).toHaveCount(0);
 });
 
+test('previews and defeats the reinforced wave 92 surprise boss', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Desktop late surprise boss verification');
+  await importProfile(page, armyProfile({
+    profileId: 'boss-armor-e2e-1',
+    currentWave: 92,
+    unlockedWave: 92,
+    completedWaves: Array.from({ length: 91 }, (_, index) => index + 1),
+  }));
+  const boss = page.locator('.enemy-stack').filter({ hasText: 'Üresség Szem' });
+  await expect(boss.getByTestId('boss-armor-bonus')).toHaveText('Páncél +20 százalékpont');
+  await page.getByTestId('battle-button').click();
+  const overlay = page.getByTestId('result-overlay');
+  await expect(overlay).toBeVisible({ timeout: 20_000 });
+  await expect(overlay.getByTestId('result-title')).toContainText('92. hullám teljesítve!');
+  await expect(overlay.getByTestId('victory-banner')).toContainText('Üresség Szem');
+});
+
 test('defeats the wave 100 Mega Chaos King at a saved 3× speed and finishes the campaign', async ({
   page,
 }, testInfo) => {
@@ -181,6 +199,7 @@ test('defeats the wave 100 Mega Chaos King at a saved 3× speed and finishes the
   );
 
   await expect(page.locator('.wave-preview')).toContainText('Mega Káosz Király');
+  await expect(page.getByTestId('boss-armor-bonus')).toHaveText('Páncél +30 százalékpont');
   await page.getByTestId('open-settings').click();
   const settings = page.getByTestId('settings-modal');
   const tripleSpeed = settings.getByRole('button', { name: '3×', exact: true });

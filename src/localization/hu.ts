@@ -81,6 +81,7 @@ export const hu = {
   waveLabel: '{wave}. hullám',
   wavePreviewTitle: 'Ellenségek',
   wavePreviewHint: 'Ennyi szörny közeledik ebben a hullámban.',
+  waveBossArmorBonus: 'Páncél +{points} százalékpont',
   chapterLabel: '{chapter}. fejezet: {name}',
   modifierLabel: 'Hullámhatás',
   surpriseBossLabel: 'MEGLEPETÉS FŐELLENSÉG',
