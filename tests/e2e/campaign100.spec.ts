@@ -33,8 +33,12 @@ function armyProfile(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function importProfile(page: Page, profile: Record<string, unknown>): Promise<void> {
-  await page.setViewportSize({ width: 1440, height: 1000 });
+async function importProfile(
+  page: Page,
+  profile: Record<string, unknown>,
+  desktopViewport = true,
+): Promise<void> {
+  if (desktopViewport) await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
   await expect(page.getByTestId('menu-continue')).toBeVisible();
   await page.getByTestId('menu-continue').click();
@@ -217,7 +221,65 @@ test('defeats the wave 100 Mega Chaos King at a saved 3× speed and finishes the
   await expect(page.getByTestId('result-title')).toContainText('MINDEN HULLÁMOT TELJESÍTETTÉL');
   await expect(page.getByTestId('result-overlay')).toContainText('+5000');
   const overlay = page.getByTestId('result-overlay');
-  await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute('data-victory-tier', 'finale');
+  await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute(
+    'data-victory-tier',
+    'finale',
+  );
   await expect(overlay.getByTestId('victory-banner')).toContainText('Mega Káosz Király');
   await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute('data-celebrating', 'false');
+  await expect(overlay).toContainText('Szuper Boss Multiverzumba');
+  await expect(overlay.getByTestId('result-next')).toHaveText('100. hullám gyakorlása');
+  await overlay.getByTestId('result-enter-multiverse').click();
+  await expect(page.locator('.game-topbar h1')).toContainText('101. hullám');
+  await expect(page.locator('.wave-preview')).toContainText('2 főellenfél és 6 kísérő');
+  await expect(page.getByTestId('save-status')).toContainText('Elmentve');
+  await page.reload();
+  await page.getByTestId('menu-continue').click();
+  await expect(page.locator('.game-topbar h1')).toContainText('101. hullám');
+  await page.getByTestId('battle-button').click();
+  await expect(page.getByTestId('result-title')).toContainText('101. hullám teljesítve', {
+    timeout: 90000,
+  });
+  await page.getByTestId('result-next').click();
+  await expect(page.locator('.game-topbar h1')).toContainText('102. hullám');
+});
+
+test('can practice a completed campaign or Multiverse wave and return to the saved frontier', async ({
+  page,
+}) => {
+  await importProfile(
+    page,
+    armyProfile({
+      currentWave: 180,
+      unlockedWave: 180,
+      completedWaves: Array.from({ length: 179 }, (_, index) => index + 1),
+    }),
+    false,
+  );
+  await page.getByTestId('open-practice').click();
+  const picker = page.getByTestId('practice-picker');
+  await expect(picker.getByTestId('practice-wave-179')).toHaveAttribute('aria-pressed', 'true');
+  await expect(picker.getByTestId('practice-wave-180')).toHaveCount(0);
+  await picker.getByLabel('Hullámszám').fill('180');
+  await picker.getByRole('button', { name: 'Ugrás', exact: true }).click();
+  await expect(picker.getByRole('alert')).toContainText('179');
+  await picker.getByLabel('Hullámszám').fill('1');
+  await picker.getByRole('button', { name: 'Ugrás', exact: true }).click();
+  await expect(picker.getByTestId('practice-wave-1')).toHaveAttribute('aria-pressed', 'true');
+  await picker.getByTestId('practice-start').click();
+  await expect(page.locator('.game-topbar h1')).toContainText('1. hullám');
+  await page.getByTestId('battle-button').click();
+  await expect(page.getByTestId('result-title')).toContainText('1. hullám teljesítve', {
+    timeout: 60000,
+  });
+  await page.getByTestId('result-back-to-campaign').click();
+  await expect(page.locator('.game-topbar h1')).toContainText('180. hullám');
+  await page.getByTestId('open-practice').click();
+  await picker.getByLabel('Hullámszám').fill('101');
+  await picker.getByRole('button', { name: 'Ugrás', exact: true }).click();
+  await picker.getByTestId('practice-start').click();
+  await expect(page.locator('.wave-preview')).toContainText('2 főellenfél és 6 kísérő');
+  await page.reload();
+  await page.getByTestId('menu-continue').click();
+  await expect(page.locator('.game-topbar h1')).toContainText('180. hullám');
 });

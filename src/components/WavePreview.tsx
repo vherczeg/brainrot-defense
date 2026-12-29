@@ -2,6 +2,7 @@ import { chapterOfWave } from '../game/domain/chapters';
 import { encounterBosses } from '../game/domain/bossEncounter';
 import { bossArmorBonus } from '../game/domain/difficulty';
 import { ENEMY_DEFINITIONS } from '../game/domain/enemies';
+import { isMultiverseWave } from '../game/domain/multiverse';
 import { waveModifierConfig } from '../game/domain/modifiers';
 import { isSurpriseBossWaveFor } from '../game/domain/surpriseBosses';
 import type { PlayerProfile } from '../game/domain/types';
@@ -17,8 +18,8 @@ interface EnemyStack {
   readonly count: number;
 }
 
-export function WavePreview({ profile }: { profile: PlayerProfile }) {
-  const encounter = getWaveForProfile(profile.profileId, profile.currentWave);
+export function WavePreview({ profile, waveId }: { profile: PlayerProfile; waveId: number }) {
+  const encounter = getWaveForProfile(profile.profileId, waveId);
   if (!encounter) return null;
   const wave = applyMirrorInvasion(encounter, profile.expansionCells);
   const reinforcements = wave.enemies.length - encounter.enemies.length;
@@ -28,6 +29,7 @@ export function WavePreview({ profile }: { profile: PlayerProfile }) {
 
   const chapter = chapterOfWave(wave.id);
   const modifier = waveModifierConfig(wave.modifier);
+  const multiverse = isMultiverseWave(wave.id);
   const surpriseBoss = isSurpriseBossWaveFor(profile.profileId, wave.id);
   const bosses = encounterBosses(wave);
   const hasBombImp = wave.enemies.some(({ typeId }) => typeId === 'bomb-imp');
@@ -61,7 +63,8 @@ export function WavePreview({ profile }: { profile: PlayerProfile }) {
         {wave.isBossWave || surpriseBoss ? (
           <span className="boss-chip">
             <Icon name="boss-crown" size={15} />
-            {surpriseBoss ? t('surpriseBossLabel') : t('bossLabel')}
+            {multiverse ? t('multiverseBossCount', { count: bosses.length })
+            : surpriseBoss ? t('surpriseBossLabel') : t('bossLabel')}
           </span>
         ) : null}
       </div>

@@ -4,7 +4,7 @@ import type { BattleResultView } from '../app/controller';
 import { encounterBosses } from '../game/domain/bossEncounter';
 import { CHARACTER_DEFINITIONS } from '../game/domain/characters';
 import { DIFFICULTY_IDS } from '../game/domain/difficulty';
-import { MAX_DEFEAT_AID_REWARDS } from '../game/domain/types';
+import { MAX_DEFEAT_AID_REWARDS, TOTAL_WAVES } from '../game/domain/types';
 import { getWaveForProfile } from '../game/domain/waves';
 import { difficultyLabel, formatNumber, t } from '../localization';
 import { CreatureAvatar } from './CreatureAvatar';
@@ -18,10 +18,12 @@ export function ResultOverlay({
   result,
   profileId,
   reducedMotion,
+  practice,
 }: {
   result: BattleResultView;
   profileId: string;
   reducedMotion: boolean;
+  practice: boolean;
 }) {
   const controller = useGameController();
   const wave = getWaveForProfile(profileId, result.waveId);
@@ -29,6 +31,7 @@ export function ResultOverlay({
   const easierDifficulty = DIFFICULTY_IDS[DIFFICULTY_IDS.indexOf(result.difficulty) - 1];
   const bosses = encounterBosses(wave);
   const finale = result.completedAllWaves && !result.persistenceError;
+  const campaignFinale = finale && result.waveId === TOTAL_WAVES;
   const tier =
     victory && !result.persistenceError
       ? finale
@@ -104,14 +107,14 @@ export function ResultOverlay({
             <h3 className="result-title" data-testid="result-title">
               {victory
                 ? finale
-                  ? t('resultAllWaves')
+                  ? t(campaignFinale ? 'resultAllWaves' : 'multiverseVictory')
                   : t('resultWaveCleared', { wave: result.waveId })
                 : t('resultDefeat')}
             </h3>
             <p className="result-hint">
               {victory
                 ? finale
-                  ? t('resultAllWavesHint')
+                  ? t(campaignFinale ? 'resultAllWavesHint' : 'multiverseVictoryHint')
                   : t('resultSurvivors', { alive: result.alliesAlive, total: result.rosterSize })
                 : t('resultDefeatHint')}
             </p>
@@ -269,7 +272,9 @@ export function ResultOverlay({
           <p className="max-level-note">{t('maxLevelReached')}</p>
         ) : null}
 
-        {victory && !result.persistenceError && !result.completedAllWaves ? (
+        {campaignFinale ? <p className="next-wave-hint">{t('multiverseChoice')}</p> : null}
+
+        {victory && !practice && !result.persistenceError && !result.completedAllWaves ? (
           <p className="next-wave-hint">
             {t('menuWaveLabel')}: <strong>{t('waveLabel', { wave: result.nextWave })}</strong>
           </p>
@@ -280,12 +285,12 @@ export function ResultOverlay({
             <button
               type="button"
               className="button button--primary"
-              onClick={() => controller.nextWave()}
+              onClick={() => campaignFinale ? controller.enterGame(TOTAL_WAVES) : controller.nextWave()}
               ref={nextButton}
               data-autofocus
               data-testid="result-next"
             >
-              {finale ? t('resultPlayAgain') : t('resultNextWave')}
+              {t(campaignFinale ? 'practiceFinal' : practice ? 'practiceAgain' : finale ? 'resultPlayAgain' : 'resultNextWave')}
               <Icon name="arrow-right" size={18} />
             </button>
           ) : (
@@ -299,6 +304,18 @@ export function ResultOverlay({
               {t('resultRetry')}
             </button>
           )}
+          {campaignFinale ? (
+            <button type="button" className="button button--primary" data-testid="result-enter-multiverse"
+              onClick={() => controller.enterMultiverse()}>
+              <Icon name="boss-crown" size={18} /> {t('multiverseEnter')}
+            </button>
+          ) : null}
+          {practice ? (
+            <button type="button" className="button button--soft" data-testid="result-back-to-campaign"
+              onClick={() => controller.enterGame()}>
+              {t('practiceBack')}
+            </button>
+          ) : null}
           {bossVictory && !reducedMotion && !systemReduced ? (
             <button
               type="button"

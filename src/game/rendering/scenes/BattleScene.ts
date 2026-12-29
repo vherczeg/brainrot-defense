@@ -340,7 +340,7 @@ export class BattleScene extends Phaser.Scene {
 
   update(time: number, delta: number): void {
     const snapshot = this.controller.getSnapshot();
-    const wave = snapshot.battle?.waveId ?? snapshot.activeProfile?.currentWave ?? 1;
+    const wave = snapshot.battle?.waveId ?? snapshot.practiceWaveId ?? snapshot.activeProfile?.currentWave ?? 1;
     if (wave !== this.arenaWave) {
       this.arenaWave = wave;
       const [texture, tint] = arenaForWave(wave);
@@ -467,7 +467,8 @@ export class BattleScene extends Phaser.Scene {
     const g = this.expansionLayer;
     if (!g) return;
     g.clear();
-    const profile = this.controller.getSnapshot().activeProfile;
+    const snapshot = this.controller.getSnapshot();
+    const profile = snapshot.activeProfile;
     const expansionCells = profile?.expansionCells ?? 0;
     const unlocked = new Set(unlockedExpansionColumns(expansionCells));
 
@@ -489,7 +490,7 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    const wave = profile && getWaveForProfile(profile.profileId, profile.currentWave);
+    const wave = profile && getWaveForProfile(profile.profileId, snapshot.battle?.waveId ?? snapshot.practiceWaveId ?? profile.currentWave);
     if (!wave || expansionCells === 0) return;
     const reinforcements = applyMirrorInvasion(wave, expansionCells).enemies.slice(
       wave.enemies.length,
@@ -537,7 +538,7 @@ export class BattleScene extends Phaser.Scene {
     this.controller.drainVisualEvents();
     const snapshot = this.controller.getSnapshot();
     this.waveLabel?.setText(
-      t('canvasBattleTitle', { wave: snapshot.activeProfile?.currentWave ?? 1 }),
+      t('canvasBattleTitle', { wave: snapshot.battle?.waveId ?? snapshot.practiceWaveId ?? snapshot.activeProfile?.currentWave ?? 1 }),
     );
     this.selectedWasSet = false;
   }
@@ -554,7 +555,7 @@ export class BattleScene extends Phaser.Scene {
 
     const snapshot = this.controller.getSnapshot();
     this.waveLabel?.setText(
-      t('canvasWaveLabel', { wave: snapshot.activeProfile?.currentWave ?? 1 }),
+      t('canvasWaveLabel', { wave: snapshot.battle?.waveId ?? snapshot.practiceWaveId ?? snapshot.activeProfile?.currentWave ?? 1 }),
     );
 
     const selected = view.characters.find((character) => character.id === view.selectedId);

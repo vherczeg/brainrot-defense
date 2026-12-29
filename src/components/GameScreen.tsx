@@ -11,6 +11,7 @@ import { BattlePauseOverlay } from './BattlePauseOverlay';
 import { BattlefieldView } from './BattlefieldView';
 import { DifficultySelector } from './DifficultySelector';
 import { ImportConfirmModal } from './ImportConfirmModal';
+import { PracticePicker } from './PracticePicker';
 import { ResultOverlay } from './ResultOverlay';
 import { SaveManagerModal } from './SaveManagerModal';
 import { SellConfirmModal } from './SellConfirmModal';
@@ -45,7 +46,8 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
   if (!profile) return null;
   const phase = snapshot.phase;
   const battle = snapshot.battle;
-  const displayedWave = phase === 'preparation' ? profile.currentWave : battle?.waveId ?? profile.currentWave;
+  const selectedWave = snapshot.practiceWaveId ?? profile.currentWave;
+  const displayedWave = phase === 'preparation' ? selectedWave : battle?.waveId ?? selectedWave;
   const wave = resolveWave(profile, displayedWave);
   const prep = controller.getPrepView();
   const save = saveLabel(snapshot.saveStatus);
@@ -147,7 +149,7 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
           ) : (
             <div className="board-caption">
               <div>
-                <p className="panel-label">{t('prepTitle')}</p>
+                <p className="panel-label">{t(snapshot.practiceWaveId === null ? 'prepTitle' : 'practiceTitle')}</p>
                 <h2>{wave?.nameHu}</h2>
               </div>
               <p className="board-caption__hint">{t('prepHintDrag')}</p>
@@ -170,6 +172,18 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
                 </span>
               </div>
               <div className="battle-launch__actions">
+                {profile.completedWaves.length > 0 ? (
+                  <button type="button" className="button button--soft" data-testid="open-practice"
+                    onClick={() => controller.openModal('practice')}>
+                    {t('practiceTitle')}
+                  </button>
+                ) : null}
+                {snapshot.practiceWaveId !== null ? (
+                  <button type="button" className="button button--soft" data-testid="continue-campaign"
+                    onClick={() => controller.enterGame()}>
+                    {t('practiceContinue', { wave: profile.currentWave })}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="button button--soft undo-button"
@@ -232,8 +246,8 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
         <aside className="game-sidebar">
           {phase === 'preparation' ? (
             <>
-              <WavePreview profile={profile} />
-              <ShopPanel profile={profile} />
+              <WavePreview profile={profile} waveId={displayedWave} />
+              <ShopPanel profile={profile} waveId={displayedWave} />
               <UnitInspector profile={profile} />
               <div className="sidebar-tip panel">
                 <Icon name="tutorial" size={18} />
@@ -296,7 +310,7 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
                   </button>
                 </div>
               </section>
-              <WavePreview profile={profile} />
+              <WavePreview profile={profile} waveId={displayedWave} />
             </>
           )}
         </aside>
@@ -305,6 +319,9 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
       {snapshot.modal === 'tutorial' ? <TutorialModal /> : null}
       {snapshot.modal === 'settings' ? <SettingsModal snapshot={snapshot} /> : null}
       {snapshot.modal === 'save' ? <SaveManagerModal snapshot={snapshot} /> : null}
+      {snapshot.modal === 'practice' ? (
+        <PracticePicker profile={profile} selectedWave={snapshot.practiceWaveId} />
+      ) : null}
       {snapshot.modal === 'import-confirm' ? (
         <ImportConfirmModal fileName={snapshot.pendingImportName} />
       ) : null}
@@ -317,6 +334,7 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
       ) : null}
       {snapshot.modal === null && phase === 'result' && snapshot.result ? (
         <ResultOverlay
+          practice={snapshot.practiceWaveId !== null}
           result={snapshot.result}
           profileId={profile.profileId}
           reducedMotion={profile.settings.reducedMotion}

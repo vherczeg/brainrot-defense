@@ -33,12 +33,12 @@ export function BossEntrance({
       }
     >
       <div className="boss-entrance__portraits" aria-hidden="true">
-        {bosses.map(({ id }) => (
+        {bosses.slice(0, 3).map(({ id }) => (
           <CreatureAvatar key={id} kind={id} size={72} />
         ))}
       </div>
       <div>
-        <p>{t(wave.isBossWave ? 'bossEntering' : 'surpriseEntering')}</p>
+        <p>{bosses.length > 1 ? t('multiverseBossEntrance', { count: bosses.length }) : t(wave.isBossWave ? 'bossEntering' : 'surpriseEntering')}</p>
         <strong>{wave.nameHu}</strong>
       </div>
     </div>

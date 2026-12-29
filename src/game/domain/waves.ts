@@ -9,6 +9,7 @@ import {
 } from './types';
 import { scaledWaveRewardCoins } from './modifiers';
 import { buildSurpriseBossWave } from './surpriseBosses';
+import { isMultiverseWave, multiverseWaveForProfile } from './multiverse';
 
 function enemy(typeId: EnemyTypeId, level: number, col: number, row: number): WaveEnemyConfig {
   return { typeId, level, col, row };
@@ -1411,10 +1412,12 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
 ];
 
 export function getWave(waveId: number): WaveDefinition | null {
+  if (isMultiverseWave(waveId)) return multiverseWaveForProfile('multiverse', waveId);
   return WAVE_DEFINITIONS.find((wave) => wave.id === waveId) ?? null;
 }
 
 export function getWaveForProfile(profileId: string, waveId: number): WaveDefinition | null {
+  if (isMultiverseWave(waveId)) return multiverseWaveForProfile(profileId, waveId);
   const wave = getWave(waveId);
   if (!wave) return null;
   return buildSurpriseBossWave(profileId, wave)?.wave ?? wave;

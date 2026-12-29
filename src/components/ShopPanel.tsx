@@ -6,6 +6,7 @@ import {
 } from '../game/domain/characters';
 import { EXPANSION_COLUMN_ORDER, emptyAlliedCells } from '../game/domain/grid';
 import { nextExpansionCost } from '../game/domain/expansion';
+import { isMultiverseWave } from '../game/domain/multiverse';
 import {
   UPGRADE_DEFINITIONS,
   UPGRADE_KINDS,
@@ -23,7 +24,7 @@ import { formatNumber, t } from '../localization';
 import { CreatureAvatar } from './CreatureAvatar';
 import { Icon } from './Icon';
 
-export function ShopPanel({ profile }: { profile: PlayerProfile }) {
+export function ShopPanel({ profile, waveId }: { profile: PlayerProfile; waveId: number }) {
   const controller = useGameController();
   const hasSpace = emptyAlliedCells(profile.characters, profile.expansionCells).length > 0;
 
@@ -152,12 +153,12 @@ export function ShopPanel({ profile }: { profile: PlayerProfile }) {
           })}
         </div>
       </div>
-      <ExpansionBlock profile={profile} />
+      <ExpansionBlock profile={profile} multiverse={isMultiverseWave(waveId)} />
     </section>
   );
 }
 
-function ExpansionBlock({ profile }: { profile: PlayerProfile }) {
+function ExpansionBlock({ profile, multiverse }: { profile: PlayerProfile; multiverse: boolean }) {
   const controller = useGameController();
   const count = Math.min(MAX_EXPANSION_CELLS, Math.max(0, Math.floor(profile.expansionCells)));
   const cost = nextExpansionCost(count, profile.settings.difficulty);
@@ -175,11 +176,13 @@ function ExpansionBlock({ profile }: { profile: PlayerProfile }) {
           {t('expansionExtraCells', { count, max: MAX_EXPANSION_CELLS })}
         </span>
       </div>
-      <p className="upgrade-card__description">{t('expansionTradeoffHint')}</p>
-      <p className="expansion-mirror" data-testid="expansion-mirror">
-        <Icon name="skull" size={14} />
-        {t('expansionMirrorInvasion', { count })}
-      </p>
+      <p className="upgrade-card__description">{t(multiverse ? 'multiverseExpansion' : 'expansionTradeoffHint')}</p>
+      {multiverse ? null : (
+        <p className="expansion-mirror" data-testid="expansion-mirror">
+          <Icon name="skull" size={14} />
+          {t('expansionMirrorInvasion', { count })}
+        </p>
+      )}
       <article className="upgrade-card">
         <div className="upgrade-card__body">
           <h3 className="upgrade-card__name">

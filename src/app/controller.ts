@@ -27,6 +27,8 @@ import { createInitialProfile, DEFAULT_SOUND_VOLUME } from '../game/domain/state
 import { encounterBosses } from '../game/domain/bossEncounter';
 import { getWaveForProfile } from '../game/domain/waves';
 import {
+  FIRST_MULTIVERSE_WAVE,
+  LAST_MULTIVERSE_WAVE,
   MAX_DEFEAT_XP_REWARDS,
   MAX_PROFILES,
   TOTAL_WAVES,
@@ -60,7 +62,7 @@ export const MAX_UNDO_MERGES = 10;
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'unavailable';
 export type ToastTone = 'info' | 'success' | 'error' | 'reward';
 export type ModalId =
-  'settings' | 'save' | 'tutorial' | 'import-confirm' | 'surrender' | 'sell-confirm' | null;
+  'settings' | 'save' | 'tutorial' | 'import-confirm' | 'surrender' | 'sell-confirm' | 'practice' | null;
 
 export interface ToastView {
   readonly id: number;
@@ -151,6 +153,7 @@ export interface AppSnapshot {
   readonly persistenceGranted: boolean | null;
   readonly profiles: readonly ProfileSummary[];
   readonly activeProfile: PlayerProfile | null;
+  readonly practiceWaveId: number | null;
   readonly selectedCharacterId: string | null;
   readonly modal: ModalId;
   readonly prepVersion: number;
@@ -300,6 +303,7 @@ export class GameController {
   private battleFinishing = false;
   private battleRoster: readonly string[] = [];
   private battleWaveId: number | null = null;
+  private practiceWaveId: number | null = null;
   private initialized = false;
   private initializationPromise: Promise<void> | null = null;
 
@@ -341,6 +345,7 @@ export class GameController {
       persistenceGranted: this.persistenceGranted,
       profiles: this.profiles,
       activeProfile: this.profile,
+      practiceWaveId: this.practiceWaveId,
       selectedCharacterId: this.selectedId,
       modal: this.modal,
       prepVersion: this.prepVersion,
@@ -519,6 +524,7 @@ export class GameController {
   }
 
   openProfiles(): void {
+    this.practiceWaveId = null;
     void this.refreshProfiles();
     this.screen = 'profiles';
     this.modal = null;
@@ -532,6 +538,7 @@ export class GameController {
 
   goToMenu(): void {
     this.stopBattle();
+    this.practiceWaveId = null;
     this.screen = 'menu';
     this.phase = 'preparation';
     this.result = null;
@@ -542,19 +549,37 @@ export class GameController {
     this.emit();
   }
 
-  enterGame(): void {
+  enterGame(practiceWaveId: number | null = null): void {
     if (!this.profile) {
       this.openProfiles();
       return;
     }
+    if (this.phase === 'battle' ||
+      (practiceWaveId !== null && !this.profile.completedWaves.includes(practiceWaveId))) return;
+    if (this.phase === 'result') this.stopBattle();
+    this.practiceWaveId = practiceWaveId;
     this.screen = 'game';
     this.phase = 'preparation';
     this.result = null;
     this.selectedId = null;
     this.sellOffer = null;
     this.prepVersion += 1;
-    this.modal = this.profile.tutorialSeen ? null : 'tutorial';
+    this.modal = this.profile.tutorialSeen || practiceWaveId !== null ? null : 'tutorial';
     this.emit();
+  }
+
+  enterMultiverse(): void {
+    const profile = this.profile;
+    if (!profile || this.phase === 'battle' || !profile.completedWaves.includes(TOTAL_WAVES)) return;
+    this.enterGame();
+    if (profile.currentWave < FIRST_MULTIVERSE_WAVE) {
+      this.commitProfile({
+        ...profile,
+        currentWave: FIRST_MULTIVERSE_WAVE,
+        unlockedWave: Math.max(profile.unlockedWave, FIRST_MULTIVERSE_WAVE),
+        lastSavedAt: this.now(),
+      });
+    }
   }
 
   async createProfile(name: string): Promise<void> {
@@ -1091,7 +1116,7 @@ export class GameController {
       this.sound.play('error');
       return;
     }
-    const wave = resolveWave(this.profile, this.profile.currentWave);
+    const wave = resolveWave(this.profile, this.practiceWaveId ?? this.profile.currentWave);
     if (!wave) {
       this.showToastKey('errorInvalidWave', {}, 'error');
       return;
@@ -1187,7 +1212,7 @@ export class GameController {
     if (!this.profile || this.phase !== 'battle' || this.battleFinishing) return;
     this.battleFinishing = true;
     if (this.modal === 'surrender') this.modal = null;
-    const waveId = this.battleWaveId ?? this.profile.currentWave;
+    const waveId = this.battleWaveId ?? this.practiceWaveId ?? this.profile.currentWave;
     const difficulty = this.session?.getState().difficulty ?? this.profile.settings.difficulty;
     const profileToken = this.profileChangeToken;
     const summary = {
@@ -1232,8 +1257,7 @@ export class GameController {
 
       const nextProfile = resolved.value.profile;
       const nextCompletedAllWaves =
-        waveId === TOTAL_WAVES &&
-        nextProfile.completedWaves.length >= TOTAL_WAVES;
+        resolved.value.firstCompletion && (waveId === TOTAL_WAVES || waveId === LAST_MULTIVERSE_WAVE);
       const result: BattleResultView = {
         outcome: 'victory',
         waveId,
@@ -1582,6 +1606,7 @@ export class GameController {
     this.undoStack = [];
     this.sellOffer = null;
     this.profile = imported;
+    this.practiceWaveId = null;
     this.profiles = this.upsertSummary(imported);
     this.pendingImport = null;
     this.pendingImportName = null;
@@ -1641,7 +1666,7 @@ export class GameController {
             characterId: character.id,
           }))
       : [];
-    const wave = resolveWave(this.profile, this.profile.currentWave);
+    const wave = resolveWave(this.profile, this.practiceWaveId ?? this.profile.currentWave);
     return {
       version: this.prepVersion,
       selectedId: this.selectedId,

@@ -7,6 +7,7 @@ import { GameScreen } from '../components/GameScreen';
 import { ImportConfirmModal } from '../components/ImportConfirmModal';
 import { LoadingScreen } from '../components/LoadingScreen';
 import { MainMenu } from '../components/MainMenu';
+import { PracticePicker } from '../components/PracticePicker';
 import { ProfileScreen } from '../components/ProfileScreen';
 import { SaveManagerModal } from '../components/SaveManagerModal';
 import { SettingsModal } from '../components/SettingsModal';
@@ -20,6 +21,9 @@ function GlobalModals({ controller }: { controller: GameController }) {
       {snapshot.modal === 'tutorial' ? <TutorialModal /> : null}
       {snapshot.modal === 'settings' ? <SettingsModal snapshot={snapshot} /> : null}
       {snapshot.modal === 'save' ? <SaveManagerModal snapshot={snapshot} /> : null}
+      {snapshot.modal === 'practice' && snapshot.activeProfile ? (
+        <PracticePicker profile={snapshot.activeProfile} selectedWave={snapshot.practiceWaveId} />
+      ) : null}
       {snapshot.modal === 'import-confirm' ? (
         <ImportConfirmModal fileName={snapshot.pendingImportName} />
       ) : null}

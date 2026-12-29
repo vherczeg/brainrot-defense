@@ -34,6 +34,7 @@ import {
   MAX_MERGE_RANK,
   MAX_NEXT_CHARACTER_ID,
   MAX_UPGRADE_ENTRIES,
+  LAST_MULTIVERSE_WAVE,
   TOTAL_WAVES,
   fail,
   isBattleSpeed,
@@ -337,7 +338,7 @@ export function claimWaveReward(
   const completedWaves = firstCompletion
     ? [...profile.completedWaves, waveId].sort((a, b) => a - b)
     : profile.completedWaves;
-  const nextWave = Math.min(waveId + 1, TOTAL_WAVES);
+  const nextWave = Math.min(waveId + 1, waveId <= TOTAL_WAVES ? TOTAL_WAVES : LAST_MULTIVERSE_WAVE);
   const nextProfile = updated(
     {
       ...profile,
@@ -402,7 +403,7 @@ export function resolveDefeatRewards(
   });
 
   const defeatXpCounts = Array.from(
-    { length: Math.max(TOTAL_WAVES, profile.defeatXpCounts.length) },
+    { length: Math.max(TOTAL_WAVES, waveId, profile.defeatXpCounts.length) },
     (_, index) => profile.defeatXpCounts[index] ?? 0,
   );
   if (eligible) defeatXpCounts[counterIndex] = countBefore + 1;
@@ -411,8 +412,9 @@ export function resolveDefeatRewards(
     defeatAidTier === null
       ? {}
       : {
-          defeatAidCounts: Array.from({ length: TOTAL_WAVES }, (_, index) =>
-            index === counterIndex ? defeatAidTier : (profile.defeatAidCounts?.[index] ?? 0),
+          defeatAidCounts: Array.from(
+            { length: Math.max(TOTAL_WAVES, waveId, profile.defeatAidCounts?.length ?? 0) },
+            (_, index) => index === counterIndex ? defeatAidTier : (profile.defeatAidCounts?.[index] ?? 0),
           ),
         };
 
@@ -488,7 +490,7 @@ export function resolveBattleRewards(
     const completedWaves = profile.completedWaves.includes(waveId)
       ? profile.completedWaves
       : [...profile.completedWaves, waveId].sort((a, b) => a - b);
-    const nextWave = Math.min(waveId + 1, TOTAL_WAVES);
+    const nextWave = Math.min(waveId + 1, waveId <= TOTAL_WAVES ? TOTAL_WAVES : LAST_MULTIVERSE_WAVE);
     return ok({
       profile: updated(
         {

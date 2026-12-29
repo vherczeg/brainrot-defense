@@ -31,13 +31,13 @@ export function VictoryEffects({
         data-testid="victory-banner"
       >
         <div className="victory-banner__portraits">
-          {bosses.map((entry) => (
+          {bosses.slice(0, 3).map((entry) => (
             <CreatureAvatar key={entry.id} kind={entry.id} size={72} />
           ))}
         </div>
         <div>
           <p className="victory-banner__label">
-            {t(
+            {bosses.length > 1 && !finale ? t('multiverseBossVictory', { count: bosses.length }) : t(
               finale
                 ? 'resultFinalBanner'
                 : boss.isSurpriseBoss
