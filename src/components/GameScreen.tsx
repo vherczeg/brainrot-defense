@@ -43,11 +43,12 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
   const handleArenaReady = useCallback(() => setArenaReady(true), []);
   const profile = snapshot.activeProfile;
   if (!profile) return null;
-  const wave = resolveWave(profile, profile.currentWave);
-  const prep = controller.getPrepView();
   const phase = snapshot.phase;
-  const save = saveLabel(snapshot.saveStatus);
   const battle = snapshot.battle;
+  const displayedWave = phase === 'preparation' ? profile.currentWave : battle?.waveId ?? profile.currentWave;
+  const wave = resolveWave(profile, displayedWave);
+  const prep = controller.getPrepView();
+  const save = saveLabel(snapshot.saveStatus);
 
   const openSettings = () => {
     if (phase === 'battle' && battle?.status === 'running' && !battle.paused) {
@@ -83,7 +84,7 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
         <div className="game-topbar__title">
           <p className="eyebrow">{profile.name}</p>
           <h1>
-            {t('waveLabel', { wave: profile.currentWave })}
+            {t('waveLabel', { wave: displayedWave })}
             {wave ? <span> · {wave.nameHu}</span> : null}
           </h1>
         </div>
@@ -141,7 +142,7 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
 
       <div className="game-layout">
         <section className="board-column">
-          {phase === 'battle' && battle ? (
+          {phase !== 'preparation' && battle ? (
             <BattleHud battle={battle} />
           ) : (
             <div className="board-caption">
@@ -201,7 +202,9 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
               ready={arenaReady}
               onReady={handleArenaReady}
             />
-            {phase === 'battle' && wave ? <BossEntrance key={wave.id} wave={wave} /> : null}
+            {phase === 'battle' && wave ? (
+              <BossEntrance key={wave.id} wave={wave} battleEnded={battle?.status !== 'running'} />
+            ) : null}
           </div>
 
           {phase === 'preparation' ? (
@@ -313,7 +316,11 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
         <BattlePauseOverlay battle={battle} />
       ) : null}
       {snapshot.modal === null && phase === 'result' && snapshot.result ? (
-        <ResultOverlay result={snapshot.result} profileId={profile.profileId} />
+        <ResultOverlay
+          result={snapshot.result}
+          profileId={profile.profileId}
+          reducedMotion={profile.settings.reducedMotion}
+        />
       ) : null}
     </main>
   );

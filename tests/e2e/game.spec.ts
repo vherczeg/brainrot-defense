@@ -126,6 +126,8 @@ test('fights a real battle, rewards the player, and persists progress after relo
   await expect(page.getByTestId('result-first-bonus')).toContainText('+78');
   await expect(page.getByTestId('result-xp-reward')).toContainText('+75 TP / harcos');
   await expect(page.getByTestId('result-level-ups')).toContainText('SZINTLÉPÉS');
+  await expect(page.locator('[data-victory-tier]')).toHaveAttribute('data-victory-tier', 'normal');
+  await expect(page.getByTestId('result-xp-total').locator('[aria-hidden]')).toHaveText('Összesen +225 TP');
 
   await page.getByTestId('result-next').click();
   await expect(page.getByTestId('battle-button')).toBeVisible();
@@ -145,7 +147,7 @@ test('fights a real battle, rewards the player, and persists progress after relo
   await expect(page.getByTestId('inspector-xp')).toHaveText('75');
 });
 
-test('can pause, resume, and toggle battle speed without breaking the battle', async ({ page }) => {
+test('can pause, select 3×, and cycle battle speeds before completing the battle', async ({ page }) => {
   await page.clock.install();
   await startGame(page);
   await expect(page.getByTestId('battle-button')).toBeEnabled();
@@ -156,16 +158,21 @@ test('can pause, resume, and toggle battle speed without breaking the battle', a
   await expect(page.getByTestId('allies-alive')).toHaveText('3');
 
   await page.getByTestId('battle-pause').dispatchEvent('click');
-  await expect(page.getByTestId('pause-modal')).toBeVisible();
-  await page
-    .getByTestId('pause-modal')
-    .getByRole('button', { name: 'Folytatás', exact: true })
-    .dispatchEvent('click');
-  await expect(page.getByTestId('pause-modal')).toHaveCount(0);
+  const pause = page.getByTestId('pause-modal');
+  await expect(pause).toBeVisible();
+  const tripleSpeed = pause.getByRole('button', { name: '3×', exact: true });
+  await tripleSpeed.dispatchEvent('click');
+  await expect(tripleSpeed).toHaveAttribute('aria-pressed', 'true');
+  await pause.getByRole('button', { name: 'Folytatás', exact: true }).dispatchEvent('click');
+  await expect(pause).toHaveCount(0);
   const speed = page.getByTestId('battle-speed');
+  await expect(speed).toContainText('3×');
+  await speed.dispatchEvent('click');
   await expect(speed).toContainText('1×');
   await speed.dispatchEvent('click');
   await expect(speed).toContainText('2×');
+  await speed.dispatchEvent('click');
+  await expect(speed).toContainText('3×');
 
   await page.clock.resume();
   await expect(page.getByTestId('result-overlay')).toBeVisible({ timeout: 60_000 });
@@ -266,66 +273,77 @@ test('can merge two characters with a canvas drag gesture', async ({ page }, tes
   await expect(page.getByTestId('unit-inspector')).toContainText('2. rang');
 });
 
-test('shows the rewarded defeat screen and allows a free retry', async ({ page }, testInfo) => {
+test('pays increasing defeat aid across reloads and lets the player buy reinforcements', async ({
+  page,
+}, testInfo) => {
   await startGame(page);
   await page.getByTestId('game-menu').click();
   await page.getByTestId('menu-save').click();
-  const downloadPromise = page.waitForEvent('download');
-  await page.getByTestId('export-save').click();
-  const download = await downloadPromise;
-  const path = await download.path();
-  expect(path).not.toBeNull();
-  if (!path) return;
-  const envelope = JSON.parse(await readFile(path, 'utf8')) as {
+  const envelope = {
+    format: 'brainrot-defense-save',
+    appId: 'brainrot-defense',
+    schemaVersion: 4,
     profile: {
-      coins: number;
-      currentWave: number;
-      unlockedWave: number;
-      completedWaves: number[];
-      characters: unknown[];
-      nextCharacterId: number;
-    };
-  };
-  envelope.profile.currentWave = 10;
-  envelope.profile.unlockedWave = 10;
-  envelope.profile.completedWaves = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-  envelope.profile.coins = 0;
-  envelope.profile.nextCharacterId = 10;
-  envelope.profile.characters = [
-    {
-      id: 'unit-1',
-      typeId: 'laser-crocodile',
-      mergeRank: 1,
-      totalXp: 0,
-      col: 2,
-      row: 4,
+      profileId: 'defeat-aid-e2e',
+      name: 'Visszavágás',
+      coins: 0,
+      currentWave: 10,
+      unlockedWave: 10,
+      completedWaves: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      characters: [
+        { id: 'unit-1', typeId: 'laser-crocodile', mergeRank: 1, totalXp: 0, col: 2, row: 4 },
+      ],
+      upgrades: {},
+      settings: { soundEnabled: false, reducedMotion: true, battleSpeed: 2, difficulty: 'normal' },
+      tutorialSeen: true,
+      nextCharacterId: 2,
+      createdAt: 1,
+      lastSavedAt: 2,
     },
-  ];
+  };
   await page.getByTestId('import-save-input').setInputFiles({
     name: 'gyenge-sereg.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(envelope)),
   });
+  await expect(page.getByTestId('import-confirm-modal')).toBeVisible();
   await page.getByTestId('import-confirm').click();
   await expect(page.getByTestId('battle-button')).toBeVisible();
   await expect(page.locator('.game-topbar__title h1')).toContainText('10. hullám');
 
   await page.getByTestId('battle-button').click();
-  await expect(page.getByTestId('battle-hud')).toBeVisible();
-  await page.getByTestId('battle-speed').click();
   await expect(page.getByTestId('result-overlay')).toBeVisible({ timeout: 90_000 });
   await expect(page.getByTestId('result-title')).toContainText('VERESÉG');
-  await expect(page.getByTestId('result-overlay')).toContainText('+50');
+  const gold = page.getByTestId('result-defeat-gold');
+  await expect(gold).toContainText('Esélykiegyenlítő bónusz');
+  await expect(gold).toContainText('+100');
+  await expect(gold).toContainText('vágj vissza a Káosznak');
+  await expect(page.getByTestId('result-overlay')).toContainText('Talpon maradt ellenfelek száma:');
+  await expect(page.getByTestId('result-overlay')).toContainText('Állíts Rinót a boss elé');
   await expect(page.getByTestId('result-defeat-xp')).toContainText('Harci tapasztalat');
   await expect(page.getByTestId('result-defeat-xp')).toContainText('42 TP / részt vevő harcos');
   await expect(page.getByTestId('result-defeat-xp-count')).toContainText(
     'XP-jutalmazott vereségek: 1/3',
   );
+  const difficultyTip = page.getByTestId('result-defeat-difficulty-tip');
+  await expect(difficultyTip).toHaveCount(0);
   await page.screenshot({
     path: testInfo.outputPath('defeat-reward.png'),
     fullPage: true,
   });
   await page.getByTestId('result-retry').click();
   await expect(page.getByTestId('battle-button')).toBeVisible();
-  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '50');
+  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '100');
+
+  await page.reload();
+  await page.getByTestId('menu-continue').click();
+  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '100');
+  await page.getByTestId('battle-button').click();
+  await expect(gold).toContainText('+200', { timeout: 20_000 });
+  await expect(difficultyTip).toContainText('Tipp: Próbáld meg Könnyű fokozaton.');
+  await page.getByTestId('result-retry').click();
+  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '300');
+  await page.getByTestId('shop-buy-armored-rhino').click();
+  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '100');
+  await expect(page.getByTestId('unit-inspector')).toContainText('Páncél Rinó');
 });

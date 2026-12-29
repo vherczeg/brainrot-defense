@@ -653,6 +653,7 @@ test('HUD skins style existing controls without replacing labels', async ({ page
   await expect(speedOptions.nth(0)).toHaveAttribute('aria-pressed', 'true');
   await expect(speedOptions.nth(0)).toContainText('1×');
   await expect(speedOptions.nth(1)).toContainText('2×');
+  await expect(speedOptions.nth(2)).toContainText('3×');
   const activeBackground = await speedOptions
     .nth(0)
     .evaluate((element) => getComputedStyle(element).backgroundImage);

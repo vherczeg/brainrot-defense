@@ -148,6 +148,7 @@ export type BattleEvent =
       readonly at: BattlePoint;
       readonly source?: DamageSource;
       readonly blocked?: boolean;
+      readonly amplified?: boolean;
     }
   | {
       readonly type: 'death';
@@ -189,7 +190,9 @@ export type BattleEvent =
   | {
       readonly type: 'explode';
       readonly unitId: string;
+      readonly typeId: BattleUnit['typeId'];
       readonly at: BattlePoint;
+      readonly radius: number;
     }
   | {
       readonly type: 'earthquake';

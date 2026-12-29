@@ -61,16 +61,24 @@ test('buys expansion cells and shows the mirror invasion tradeoff', async ({ pag
   await expect(page.getByTestId('expansion-count')).toContainText('0/6');
   await expect(page.getByTestId('expansion-mirror')).toContainText('+0');
 
-  // First purchase: 10,000 gold, one cell, mirror +1.
-  await page.getByTestId('expansion-buy').dblclick();
+  const buy = page.getByTestId('expansion-buy');
+  await expect(buy).toHaveText(/5\s?000/);
+  await buy.dblclick();
   await expect(page.getByTestId('expansion-count')).toContainText('1/6');
   await expect(page.getByTestId('expansion-mirror')).toContainText('+1');
-  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '490000');
+  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '495000');
 
-  // Second purchase: 20,000 gold.
-  await page.getByTestId('expansion-buy').click();
+  await expect(buy).toHaveText(/6\s?500/);
+  await buy.click();
   await expect(page.getByTestId('expansion-count')).toContainText('2/6');
-  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '470000');
+  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '488500');
+
+  await expect(buy).toHaveText(/8\s?000/);
+  await page.getByTestId('difficulty-hard').click();
+  await expect(buy).toHaveText(/8\s?800/);
+  await buy.click();
+  await expect(page.getByTestId('expansion-count')).toContainText('3/6');
+  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '479700');
 
   expect(consoleErrors, 'no runtime console errors').toEqual([]);
 });
@@ -90,7 +98,7 @@ test('a single tap purchases exactly one expansion cell', async ({ page }, testI
     defeatXpCounts: Array.from({ length: 100 }, () => 0),
     upgrades: {},
     expansionCells: 0,
-    settings: { soundEnabled: false, reducedMotion: false, battleSpeed: 2, difficulty: 'normal' },
+    settings: { soundEnabled: false, reducedMotion: false, battleSpeed: 2, difficulty: 'easy' },
     tutorialSeen: true,
     nextCharacterId: 2,
     createdAt: 1,
@@ -112,7 +120,9 @@ test('a single tap purchases exactly one expansion cell', async ({ page }, testI
   await page.getByTestId('import-confirm').click();
   await expect(page.getByTestId('battle-button')).toBeVisible();
 
-  const box = await page.getByTestId('expansion-buy').boundingBox();
+  const buy = page.getByTestId('expansion-buy');
+  await expect(buy).toHaveText(/4\s?500/);
+  const box = await buy.boundingBox();
   expect(box).not.toBeNull();
   if (!box) return;
 
@@ -127,5 +137,5 @@ test('a single tap purchases exactly one expansion cell', async ({ page }, testI
   await page.touchscreen.tap(visible.x + visible.width / 2, visible.y + visible.height / 2);
   await page.waitForTimeout(500);
   await expect(page.getByTestId('expansion-count')).toContainText('1/6');
-  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '90000');
+  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '95500');
 });

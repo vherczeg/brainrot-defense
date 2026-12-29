@@ -65,10 +65,11 @@ describe('four difficulty modes', () => {
     }
   });
 
-  it('pays the difficulty comfort through the full defeat reward flow', () => {
+  it('pays the difficulty comfort for a loss on a previously cleared wave', () => {
     for (const difficulty of DIFFICULTY_IDS) {
       const profile = profileWith([], {
         coins: 0,
+        completedWaves: [1],
         settings: { ...profileWith([]).settings, difficulty },
       });
       const outcome = resolveDefeatRewards(profile, 1, [], 2);

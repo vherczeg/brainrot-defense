@@ -94,8 +94,9 @@ describe('100-wave save compatibility', () => {
     const outcome = resolveDefeatRewards(profile, 100, [], NOW);
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
-    expect(outcome.value.profile.coins).toBe(50);
+    expect(outcome.value.profile.coins).toBe(100);
     expect(outcome.value.profile.defeatXpCounts[99]).toBe(1);
+    expect(outcome.value.profile.defeatAidCounts?.[99]).toBe(1);
   });
 
   it('rejects defeat counter arrays longer than the campaign', () => {

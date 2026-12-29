@@ -29,7 +29,7 @@ function finish(controller: ReturnType<typeof makeController>, status: 'victory'
 }
 
 describe('controller defeat rewards', () => {
-  it('awards 50 gold, 20% XP, and one counter step for a genuine defeat', async () => {
+  it('awards 100 gold, 20% XP, and one counter step for a genuine defeat', async () => {
     const initial = waveTenProfile('defeat-reward-controller');
     const repository = new FakeRepository([initial], initial.profileId);
     const controller = makeController(repository);
@@ -40,15 +40,17 @@ describe('controller defeat rewards', () => {
     await repository.settle();
 
     const snapshot = controller.getSnapshot();
-    expect(snapshot.result?.comfortCoins).toBe(50);
+    expect(snapshot.result?.comfortCoins).toBe(100);
+    expect(snapshot.result?.defeatAidTier).toBe(1);
     expect(snapshot.result?.xpPerUnit).toBe(42);
     expect(snapshot.result?.totalXpAwarded).toBe(126);
     expect(snapshot.result?.defeatXpCount).toBe(1);
     expect(snapshot.result?.defeatXpLimit).toBe(3);
-    expect(snapshot.activeProfile?.coins).toBe(50);
+    expect(snapshot.activeProfile?.coins).toBe(100);
     expect(snapshot.activeProfile?.characters.map((c) => c.totalXp)).toEqual([42, 42, 1042]);
     expect(snapshot.activeProfile?.defeatXpCounts[9]).toBe(1);
     expect(repository.lastSaved?.defeatXpCounts[9]).toBe(1);
+    expect(repository.lastSaved?.defeatAidCounts?.[9]).toBe(1);
   });
 
   it('cannot double-process the same defeat result', async () => {
@@ -62,7 +64,7 @@ describe('controller defeat rewards', () => {
     finish(controller, 'defeat');
     await repository.settle();
 
-    expect(controller.getSnapshot().activeProfile?.coins).toBe(50);
+    expect(controller.getSnapshot().activeProfile?.coins).toBe(100);
     expect(controller.getSnapshot().activeProfile?.defeatXpCounts[9]).toBe(1);
     expect(controller.getSnapshot().activeProfile?.characters.map((c) => c.totalXp)).toEqual([
       42, 42, 1042,
@@ -87,7 +89,8 @@ describe('controller defeat rewards', () => {
     await repository.settle();
 
     expect(controller.getSnapshot().result?.defeatXpCount).toBe(2);
-    expect(controller.getSnapshot().activeProfile?.coins).toBe(100);
+    expect(controller.getSnapshot().activeProfile?.coins).toBe(300);
+    expect(controller.getSnapshot().result?.defeatAidTier).toBe(2);
     expect(controller.getSnapshot().activeProfile?.defeatXpCounts[9]).toBe(2);
   });
 
@@ -103,6 +106,7 @@ describe('controller defeat rewards', () => {
     expect(controller.getSnapshot().phase).toBe('preparation');
     expect(controller.getSnapshot().result).toBeNull();
     expect(controller.getSnapshot().activeProfile?.coins).toBe(0);
+    expect(controller.getSnapshot().activeProfile?.defeatAidCounts).toBeUndefined();
     expect(controller.getSnapshot().activeProfile?.defeatXpCounts[9]).toBe(0);
     expect(controller.getSnapshot().activeProfile?.characters.map((c) => c.totalXp)).toEqual([
       0, 0, 1000,
@@ -123,8 +127,10 @@ describe('controller defeat rewards', () => {
     const snapshot = controller.getSnapshot();
     expect(snapshot.result?.persistenceError).toBe(true);
     expect(snapshot.result?.comfortCoins).toBe(0);
+    expect(snapshot.result?.defeatAidTier).toBeNull();
     expect(snapshot.result?.defeatXpCount).toBe(0);
     expect(snapshot.activeProfile?.coins).toBe(0);
+    expect(snapshot.activeProfile?.defeatAidCounts).toBeUndefined();
     expect(snapshot.activeProfile?.defeatXpCounts[9]).toBe(0);
     expect(snapshot.activeProfile?.characters.map((c) => c.totalXp)).toEqual([0, 0, 1000]);
   });

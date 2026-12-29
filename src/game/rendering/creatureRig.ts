@@ -4,7 +4,7 @@ import { CreatureCanvasMesh } from './creatureCanvasMesh';
 import { actionPose, anatomyFor, ease, footSwing, motionPhase, type Bone } from './creatureMotion';
 import { DEFINITIVE_ORIGIN } from './definitiveSprites';
 
-type Action = 'attack' | 'poison' | 'hurt' | 'death';
+type Action = 'attack' | 'poison' | 'hurt' | 'death' | 'celebrate';
 type Point = { x: number; y: number };
 type Transform = { x: number; y: number; cos: number; sin: number; squash: number };
 type Influence = { bone: Bone; index: number; weight: number };
@@ -145,7 +145,7 @@ export class CreatureRig {
       this.facing = Math.sign(targetDeltaX) * this.restFacing;
     }
     this.action = action;
-    this.actionTime = 0;
+    this.actionTime = action === 'celebrate' ? -0.12 * this.phase / TWO_PI : 0;
   }
 
   setGuard(active: boolean): void {
@@ -206,7 +206,8 @@ export class CreatureRig {
     }
     this.facingBlend += (this.facing - this.facingBlend) * (1 - Math.exp(-dt * 27));
     this.guardBlend += ((this.guarding ? 1 : 0) - this.guardBlend) * (1 - Math.exp(-dt * 10));
-    if (this.action !== 'death' && this.actionTime >= 0.46) this.action = null;
+    const duration = this.action === 'celebrate' ? 0.78 : 0.46;
+    if (this.action !== 'death' && this.actionTime >= duration) this.action = null;
     const pose = actionPose(this.action, this.actionTime);
     const stride = this.anatomy.stride;
     const breath = Math.sin(this.age * 2.25 + this.phase);
@@ -237,25 +238,25 @@ export class CreatureRig {
           break;
         }
         case 'head':
-          rotation = direction * (breath * 0.038 - swing - pose.hurt * 0.16 - spit * 0.17);
+          rotation = direction * (breath * 0.038 - swing - pose.hurt * 0.16 - spit * 0.17 - pose.cheer * 0.19);
           x = direction * (pose.release * 6 - pose.windup * 3 + spit * 5);
-          y = -breath * 0.85 + this.guardBlend * 5;
+          y = -breath * 0.85 + this.guardBlend * 5 - pose.cheer * 3.4;
           break;
         case 'tail':
-          rotation = direction * (wave * (0.057 + this.walkBlend * 0.06) + swing * 0.8);
+          rotation = direction * (wave * (0.057 + this.walkBlend * 0.06) + swing * 0.8 - pose.cheer * 0.24);
           x = direction * pose.windup * 4;
           break;
         case 'arm':
           rotation =
             direction *
-            (0.05 * Math.sin(step * TWO_PI + bone.offset * Math.PI) * this.walkBlend - swing * 1.8);
+            (0.05 * Math.sin(step * TWO_PI + bone.offset * Math.PI) * this.walkBlend - swing * 1.8 - pose.cheer * 0.24);
           x = direction * (pose.release * 10 - pose.windup * 6);
-          y = -(pose.windup * 7 + pose.release * 2);
+          y = -(pose.windup * 7 + pose.release * 2 + pose.cheer * 5);
           break;
         case 'wing':
           rotation =
             bone.offset *
-            ((1 - this.guardBlend) * (wave * (0.24 + this.walkBlend * 0.13) - pose.windup * 0.3) +
+            ((1 - this.guardBlend) * (wave * (0.24 + this.walkBlend * 0.13) - pose.windup * 0.3 - pose.cheer * 0.34) +
               this.guardBlend * 0.62);
           x = -bone.offset * this.guardBlend * 13;
           y = -wave * (1 - this.guardBlend) * 1.3 + this.guardBlend * 4;

@@ -1,4 +1,5 @@
 import { chapterOfWave } from '../game/domain/chapters';
+import { encounterBosses } from '../game/domain/bossEncounter';
 import { ENEMY_DEFINITIONS } from '../game/domain/enemies';
 import { waveModifierConfig } from '../game/domain/modifiers';
 import { isSurpriseBossWaveFor } from '../game/domain/surpriseBosses';
@@ -27,6 +28,11 @@ export function WavePreview({ profile }: { profile: PlayerProfile }) {
   const chapter = chapterOfWave(wave.id);
   const modifier = waveModifierConfig(wave.modifier);
   const surpriseBoss = isSurpriseBossWaveFor(profile.profileId, wave.id);
+  const bosses = encounterBosses(wave);
+  const hasBombImp = wave.enemies.some(({ typeId }) => typeId === 'bomb-imp');
+  const counter = bosses.some(({ abilities }) => abilities?.spinShield) ? 'waveCounterSpin' :
+    bosses.some(({ abilities }) => abilities?.phaseShift) ? 'waveCounterPhase' :
+    bosses.some(({ abilities }) => abilities?.earthquake) ? 'waveCounterQuake' : null;
 
   const stacks = new Map<string, EnemyStack>();
   for (const enemy of wave.enemies) {
@@ -59,6 +65,16 @@ export function WavePreview({ profile }: { profile: PlayerProfile }) {
         ) : null}
       </div>
       <p className="wave-preview__description">{wave.descriptionHu}</p>
+      {counter ? (
+        <p className="wave-modifier wave-preview__counter" data-testid="wave-counter">
+          <Icon name="shield" size={14} /> {t(counter)}
+        </p>
+      ) : null}
+      {hasBombImp ? (
+        <p className="wave-modifier wave-preview__counter">
+          <Icon name="bolt" size={14} /> {t('waveCounterBombImp')}
+        </p>
+      ) : null}
       {modifier ? (
         <p className="wave-modifier" data-testid="wave-modifier">
           <Icon name="bolt" size={14} />

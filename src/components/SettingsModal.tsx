@@ -1,6 +1,7 @@
 import { useGameController } from '../app/ControllerContext';
 import type { AppSnapshot } from '../app/controller';
 import { DEFAULT_SOUND_VOLUME } from '../game/domain/state';
+import { BATTLE_SPEEDS } from '../game/domain/types';
 import { t } from '../localization';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
@@ -87,14 +88,14 @@ export function SettingsModal({ snapshot }: { snapshot: AppSnapshot }) {
           <p className="settings-row__hint">{t('settingsBattleSpeedHint')}</p>
         </div>
         <div className="segmented segmented--compact">
-          {[1, 2].map((speed) => (
+          {BATTLE_SPEEDS.map((speed) => (
             <button
               key={speed}
               type="button"
               className={`segmented__option${
                 settings.battleSpeed === speed ? ' segmented__option--active' : ''
               }`}
-              onClick={() => controller.setBattleSpeed(speed as 1 | 2)}
+              onClick={() => controller.setBattleSpeed(speed)}
               aria-pressed={settings.battleSpeed === speed}
             >
               {t('battleSpeedValue', { speed })}

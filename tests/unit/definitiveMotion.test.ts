@@ -35,6 +35,14 @@ describe('render clock and stride', () => {
     expect(actionPose('attack', 0.195).release).toBeCloseTo(1);
     expect(actionPose('attack', 0.46)).toMatchObject({ windup: 0, release: 0 });
   });
+
+  it('eases a single celebration pose in and returns the rig to neutral', () => {
+    expect(actionPose('celebrate', -0.1).cheer).toBe(0);
+    expect(actionPose('celebrate', 0.12).cheer).toBeGreaterThan(0);
+    expect(actionPose('celebrate', 0.28)).toMatchObject({ cheer: 1, windup: 0, release: 0 });
+    expect(actionPose('celebrate', 0.5).cheer).toBeLessThan(1);
+    expect(actionPose('celebrate', 0.78).cheer).toBe(0);
+  });
 });
 
 describe('guardian ward', () => {

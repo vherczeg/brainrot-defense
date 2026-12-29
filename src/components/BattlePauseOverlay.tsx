@@ -1,5 +1,6 @@
 import { useGameController } from '../app/ControllerContext';
 import type { BattleHudView } from '../app/controller';
+import { BATTLE_SPEEDS } from '../game/domain/types';
 import { t } from '../localization';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
@@ -22,14 +23,14 @@ export function BattlePauseOverlay({ battle }: { battle: BattleHudView }) {
       <div className="speed-picker">
         <span className="field__label">{t('settingsBattleSpeed')}</span>
         <div className="segmented">
-          {[1, 2].map((speed) => (
+          {BATTLE_SPEEDS.map((speed) => (
             <button
               key={speed}
               type="button"
               className={`segmented__option${
                 battle.speed === speed ? ' segmented__option--active' : ''
               }`}
-              onClick={() => controller.setBattleSpeed(speed as 1 | 2)}
+              onClick={() => controller.setBattleSpeed(speed)}
               aria-pressed={battle.speed === speed}
             >
               {t('battleSpeedValue', { speed })}

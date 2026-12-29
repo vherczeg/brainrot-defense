@@ -37,7 +37,7 @@ A 14 stratégia 10 profilmagon és négy nehézségen futott. A szimulátor a j�
 | Végtelen | 73/140 | 16838 |
 | **Összesen** | **443/560** | **29775** |
 
-- A hat mezőre gyűjtő stratégia mind a tíz Könnyű és mind a tíz Normál futásban teljesítette a bővítést. Az érintett Nehéz és Végtelen futások öt mezőt szereztek. A teljes ár 210 000 arany. A szimuláció célzott hullámismétlésből és a kampányjutalmakból fedezte.
+- A hat mezőre gyűjtő stratégia mind a tíz Könnyű és mind a tíz Normál futásban teljesítette a bővítést. Az érintett Nehéz és Végtelen futások öt mezőt szereztek. A teljes ár a mérés idején 210 000 arany volt. A szimuláció célzott hullámismétlésből és a kampányjutalmakból fedezte.
 - A vegyes sereget és a pajzsot merev szabályokkal használó bot a Normál 40. hullámon rendszeresen elakadt. A Végtelen leggyakoribb elakadása a 10. hullám, a Nehéz módban a 100. hullám a szimulált stratégiák egyik komoly akadálya.
 - A bolti árak, a hat bővítés ára és a Normál/Nehéz vereségjutalom 50/30 arany értéke maradt. A csata változatosságát az időzíthető Őrzőpajzs adja. Az ellenfelek sebzéséhez, HP-jához és a bossok időzítéséhez nem nyúltunk balanszkísérletként.
 - Jelentések a helyi vizualizációs mappában `final-balance-{easy,normal,hard,extreme}.json`. A teljes minta újrafuttatható PowerShellben a `BALANCE_SEEDS=10` és a `BALANCE_DIFFICULTIES=easy,normal,hard,extreme` környezeti változókkal.
@@ -126,3 +126,41 @@ A production build, a csomagolt eszközök ellenőrzése és az ESLint sikeres v
 - Hat változatban ugyanaz a 288 sereg folytatta a 10. bosstól vásárlás, átrendezés, fejlesztés és pajzs nélkül. A mindenkit érintő +30%-nál a 16. rendes hullám közös 226 belépőjéből 226 helyett 140 nyert. A 14. rendes hullám viszont szorosabb lett, 67% helyett 45% medián sereg-HP-val és továbbra is 260/260 győzelemmel.
 - Csak a Darázs és Varjú +30%-os, 288 sereges ellenpróbájában a 14. hullám 260/260 győzelem mellett 67% helyett 58% medián sereg-HP-t és 14 helyett 15 másodperces medián csatát adott. A 12. hullámon a Darázs növelése alig változtatott az eredményen. A 14. rendes hullámon a kettő közül csak Varjú szerepel, ezért ott a próba egyben az egyetlen Varjú erősítésének a mérése.
 - A Páncélozott Csiga 35% → 30% páncélpróbájában a 17. hullámon ugyanannyi sereg nyert. A 18.-on 97 helyett 124. Célzott első változtatásként a 14. hullám Varjújának erősítése indokolt, a csiga páncéljához akkor érdemes nyúlni, ha a csigás hullámok a célpontok. A live játék adataihoz a mérés során nem nyúltunk. Nyers jelentések a szál vizualizációs mappájában `balance-zero-armor-*.json`, az ellenpróba a `balance-zero-armor-frozen` alkönyvtárban.
+
+## Játékélmény és győzelmi visszajelzések
+
+Az induláskor az előfizetésben foglalt keret elérhető volt. A kiinduló production csomag külön helyi Chrome-profiljaiban a Gorilla, a Rém Álomlepke és a Méreg Király Krokodil legyőzése azonos eredményképernyőt adott. A Gorilla elleni vereség után a vigaszdíj és az XP megjelent, a felállás javításához a képernyő általános tanácsot adott. A 22. hullámon a Tükörinvázió első megvett mezője egy ellenséget adott a Darázs rajhoz, és a csata győzelem lett.
+
+- A normál eredmény hamarabb jelenik meg. A győzelmet rövid trófeamozdulat, repülő érmék, fokozatos TP-jóváírás és kiemelt szintlépés jelzi. Az eredményképernyőn a frissen befejezett hullám látszik, a következőre külön gombbal lehet továbblépni.
+- A főbossok és a meglepetésbossok saját portrét és színvilágot kapnak. A konfetti és az aranyfény egyszer fut le. A túlélők a boss legyőzése után fejjel, szárnnyal, karral vagy farokkal ünnepelnek a saját csontvázuk szerint. Az első bossgyőzelmet külön üzenet jelzi. A 100. hullámnak saját fináléja van. A normál győzelemhez, a bossokhoz és a fináléhoz külön eredeti hangeffekt tartozik.
+- Az ünneplés átugorható, a továbblépés azonnal elérhető. A játékbeállítás és a rendszer csökkentett mozgás beállítása is leállítja a győzelmi mozgáseffekteket. A mentés és jóváírás az eredmény megjelenése előtt történik. Az átugrás és az újratöltés után is egyszer maradt jóváírva a jutalom.
+- A táblán külön felirat jelzi az új harcost, az új bővítőmezőt és az egyesítéssel elért rangot. Az erős találat jelölést kap, a boss sebezhetősége alatt felerősített találat saját effektet. A vesztes csata végén látszik, hány ellenfél maradt talpon, és milyen felállást vagy pajzsidőzítést érdemes kipróbálni. A forgó pajzshoz, a szellemalakhoz és a földrengéshez a hullám előnézetében konkrét taktikai segítség került. Az egységek harci értékei és a jutalomtáblák változatlanok.
+
+### Grafikus játékpróba és mobilmérés
+
+- Két teljes, egymást követő 1–100. hullámos Normál menet futott a Chrome grafikus felületén. A kiinduló csomagban egy krokodilokra épülő vegyes sereg, az átdolgozott csomagban egy Rinó–Skorpió–Bagoly felállás jutott el a Mega Káosz Király legyőzéséig. Mindkét menet a teljes útvonalat kattintással járta be importált, előre felerősített tesztsereggel. A produkciós csomag ezen próbái a kampány és az eredményképernyők működését ellenőrzik.
+- Külön friss Normál profilból rendes vásárlással, egyesítéssel és egérrel végzett helycserével az 1–10. hullám mindegyike győzelem lett. Ebben a próbában a Gorilla csatája 1× sebességen a kattintástól az eredmény megjelenéséig 43,6 másodpercig tartott. Külön ellenpróbán egy alacsony rangú Lézer Krokodil elvesztette ugyanezt a hullámot. Győzelemmel zárult a 16. hullám meglepetésbossa, a 22. hullám megvett Tükörinvázióval, az 50. hullám főbossa, a 96. hullám érintéses próbája és a 100. hullám fináléja.
+- A 96. hullám összehasonlítása ugyanazon a gépen, Pixel 7 méretemulációban, négyszeres CPU-lassítással, azonos importált sereggel és videorögzítéssel futott. Az eredményképernyő képkockái közti medián idő 37,6 ms-ról 4,2 ms-ra, a 95. percentilis 45,8 ms-ról 8,4 ms-ra változott. A harc mediánja 50,0 ms-ról 54,1 ms-ra változott, így a mért javulás az eredményképernyőre vonatkozik. A 412 px széles nézetben a 372 px-es panelnél nem volt vízszintes túlgörgetés, és érintéssel megnyílt a 97. hullám. A mérés böngészőemulációban történt.
+- A helyi felvételek a beszélgetés vizualizációs mappájában találhatók. A `final-presentation/boss-100.webm` a 100. hullámot mutatja, a `final-presentation/boss-100-audio.wav` a játék saját hangcsatornáját rögzíti a finálé alatt. A `final-mobile/late-96-mobile.webm` a 96. hullám érintéses próbája, az `after-scenarios/fresh-run.webm` az 1–10. hullámos menet. A videón egymást követő képkockákon ellenőriztem a boss utolsó találatát, a túlélők mozdulatát és a győzelmi effekteket. A normál, boss- és fináléjel eltérő hangrétegei a böngészőben elindultak. A finálé hangfelvétele mérhető jelet adott túlvezérlés nélkül.
+
+A végleges production build, a csomagolt eszközök és a buildfüggő offline gyorsítótár ellenőrzése, az ESLint és mind a 470 Vitest-teszt sikeres. Az utolsó mobilos optimalizálás után megismételt teljes böngészős futásban 142 eset átment, 20 eset eszköz vagy külön QA-kapcsoló szerint kimaradt. A módosítások a helyi munkafában vannak. A tesztprofilok külön böngészős tárhelyet használtak.
+
+## Bővítőmezők árai nehézség szerint
+
+Normálon a hat mező ára sorrendben 5 000, 6 500, 8 000, 9 500, 11 000 és 12 500 arany, összesen 52 500. Könnyűn 10% kedvezmény jár, Nehézen 10%, Végtelenen 20% a felár. A bolt a vásárláskor kiválasztott nehézség és a már feloldott mezők száma alapján jeleníti meg és vonja le a következő mező árát.
+
+## Esélykiegyenlítő bónusz
+
+Egy még meg nem nyert hullámon az első hét vereség után 100, 200, 400, 800, 1 600, 3 200 és 6 400 arany jár. A hetedik kifizetés után, valamint a már megnyert hullámok újrajátszásakor a nehézség szerinti alapvigaszdíj jár. A támogatás hullámonként halad, és újratöltés vagy nehézségváltás után is megmarad. A feladás nem ad kifizetést. A vereségért járó TP külön követi a hullámonkénti három alkalmat.
+
+Az adott hullám második vereségétől az eredményképernyő egy fokozattal könnyebb módot ajánl. A játékos a felkészülésnél válthat.
+
+## 3×-os csatasebesség
+
+A 3×-os tempó a csata sebességgombján, a szünetmenüben és a beállításokban is választható. A kiválasztott sebesség a profilhoz mentődik. A csata és az animáció ugyanahhoz a tempóhoz igazodik. A szimuláció 3×-on is megőrzi a részleges lépést lassabb képkockák esetén.
+
+## A Bomba Manó robbanása
+
+A 45. hullámtól felbukkanó Bomba Manó legyőzésekor a két mezőnyi körben álló védőket a saját támadásának 150%-ával sebzi az eddigi 120% helyett. Normálon a 45. hullám robbanása páncél előtt 52 helyett 65 sebzés. A lökéshullám jelöli a valódi hatósugarat, a szikrák és a füst mutatják a robbanás helyét, az érintett védők sebzésszámai narancsszínűek. Csökkentett mozgásnál a kör a helyén marad.
+
+A 45., 46., 73., 85. és 100. hullámban 200 páros csatapróba futott a régi és az új szorzóval, azonos seregekkel és magokkal, mind a négy nehézségen. Mindkét változat 173 győzelmet hozott ebben a mintában. A 45. hullám futó játékban asztalon és mobilon is lezárult, mindhárom robbanás megjelent.

@@ -61,6 +61,7 @@ function completeProfile() {
       defeatXpCounts: Array.from({ length: TOTAL_WAVES }, (_, index) =>
         index === 0 ? 1 : index === 9 ? 2 : 0,
       ),
+      defeatAidCounts: Array.from({ length: TOTAL_WAVES }, (_, index) => (index === 3 ? 5 : 0)),
       settings: { soundEnabled: false, reducedMotion: true, battleSpeed: 2, difficulty: 'normal' },
     },
   );
@@ -93,6 +94,7 @@ describe('IndexedDB save repository', () => {
     expect(loaded.value.settings.battleSpeed).toBe(2);
     expect(loaded.value.defeatXpCounts[0]).toBe(1);
     expect(loaded.value.defeatXpCounts[9]).toBe(2);
+    expect(loaded.value.defeatAidCounts?.[3]).toBe(5);
   });
 
   it('keeps separate profiles isolated', async () => {
@@ -261,6 +263,29 @@ describe('save import validation', () => {
     expect(parsed.value).toEqual(profile);
     expect(parsed.value.defeatXpCounts[0]).toBe(1);
     expect(parsed.value.defeatXpCounts[9]).toBe(2);
+    expect(parsed.value.defeatAidCounts?.[3]).toBe(5);
+  });
+
+  it('accepts saves without aid progress and rejects out-of-range aid tiers', () => {
+    const previous = profileWith([]);
+    expect(parseProfileFromImport(serializeEnvelope(previous))).toMatchObject({
+      ok: true,
+      value: previous,
+    });
+    expect(
+      parseProfileFromImport(serializeEnvelope({ ...previous, defeatAidCounts: [8] })),
+    ).toEqual({
+      ok: false,
+      error: 'invalid-import',
+      detail: 'defeatAidCounts.item',
+    });
+  });
+
+  it('keeps 3× battle speed when exporting and importing a profile', () => {
+    const profile = completeProfile();
+    const settings = { ...profile.settings, battleSpeed: 3 as const };
+    const saved = { ...profile, settings };
+    expect(parseProfileFromImport(serializeEnvelope(saved))).toEqual({ ok: true, value: saved });
   });
 
   it('rejects malformed JSON without throwing', () => {
@@ -316,7 +341,7 @@ describe('save import validation', () => {
           ],
         },
       },
-      { ...envelope, profile: { ...profile, settings: { ...profile.settings, battleSpeed: 3 } } },
+      { ...envelope, profile: { ...profile, settings: { ...profile.settings, battleSpeed: 4 } } },
       { ...envelope, schemaVersion: 0 },
       { ...envelope, appId: 'other-game' },
     ];

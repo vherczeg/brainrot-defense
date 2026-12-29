@@ -199,21 +199,26 @@ export interface ActionPose {
   readonly release: number;
   readonly hurt: number;
   readonly death: number;
+  readonly cheer: number;
 }
 
 export function actionPose(
-  action: 'attack' | 'poison' | 'hurt' | 'death' | null,
+  action: 'attack' | 'poison' | 'hurt' | 'death' | 'celebrate' | null,
   seconds: number,
 ): ActionPose {
   let windup = 0;
   let release = 0;
   let hurt = 0;
   let death = 0;
+  let cheer = 0;
   if (action === 'attack' || action === 'poison') {
     windup = ease(seconds / 0.12) * (1 - ease((seconds - 0.12) / 0.11));
     release = ease((seconds - 0.12) / 0.075) * (1 - ease((seconds - 0.195) / 0.26));
   }
   if (action === 'hurt') hurt = ease(seconds / 0.065) * (1 - ease((seconds - 0.065) / 0.24));
   if (action === 'death') death = ease(seconds / 0.42);
-  return { windup, release, hurt, death };
+  if (action === 'celebrate') {
+    cheer = ease(seconds / 0.23) * (1 - ease((seconds - 0.34) / 0.43));
+  }
+  return { windup, release, hurt, death, cheer };
 }

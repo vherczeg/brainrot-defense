@@ -23,6 +23,8 @@ import { createBattleState, runBattleToCompletion } from '../../src/game/simulat
 import { validateProfile } from '../../src/persistence/schemas/saveSchema';
 import { profileWith, unit } from './testFixtures';
 
+const normalExpansionPrices = [5_000, 6_500, 8_000, 9_500, 11_000, 12_500];
+
 function richProfile() {
   return profileWith([], { coins: 500_000 });
 }
@@ -33,12 +35,35 @@ describe('Mirror Invasion: expansion purchase', () => {
     expect(unlockedExpansionColumns(0)).toEqual([]);
   });
 
-  it('charges the documented prices and totals 210,000 gold', () => {
-    expect(nextExpansionCost(0)).toBe(10_000);
-    expect(nextExpansionCost(1)).toBe(20_000);
-    expect(nextExpansionCost(5)).toBe(60_000);
-    expect(totalExpansionCost(6)).toBe(210_000);
+  it('charges the normal prices and totals 52,500 gold', () => {
+    expect(normalExpansionPrices.map((_, index) => nextExpansionCost(index))).toEqual(
+      normalExpansionPrices,
+    );
+    expect(totalExpansionCost(6)).toBe(52_500);
   });
+
+  it.each([
+    ['easy', 4_500, 7_200, 47_250],
+    ['normal', 5_000, 8_000, 52_500],
+    ['hard', 5_500, 8_800, 57_750],
+    ['extreme', 6_000, 9_600, 63_000],
+  ] as const)(
+    'uses %s prices for an existing profile with two expansion cells',
+    (difficulty, first, third, total) => {
+      expect(nextExpansionCost(0, difficulty)).toBe(first);
+      expect(nextExpansionCost(2, difficulty)).toBe(third);
+      expect(totalExpansionCost(6, difficulty)).toBe(total);
+      const profile = profileWith([], { coins: third, expansionCells: 2 });
+      const result = purchaseExpansion(
+        { ...profile, settings: { ...profile.settings, difficulty } },
+        2,
+      );
+      expect(result).toMatchObject({
+        ok: true,
+        value: { cost: third, profile: { coins: 0, expansionCells: 3 } },
+      });
+    },
+  );
 
   it('unlocks cells in the order C, D, B, E, F, A on the single third row', () => {
     expect(EXPANSION_COLUMN_ORDER).toEqual([2, 3, 1, 4, 5, 0]);
@@ -56,14 +81,14 @@ describe('Mirror Invasion: expansion purchase', () => {
   it('purchases sequentially and keeps existing characters in place', () => {
     const character = unit('unit-1', 'laser-crocodile', 1, 0, 3);
     let profile = profileWith([character], { coins: 500_000 });
-    for (let count = 1; count <= 6; count += 1) {
+    for (const [index, price] of normalExpansionPrices.entries()) {
       const before = profile.coins;
       const outcome = purchaseExpansion(profile, 2);
       expect(outcome.ok).toBe(true);
       if (!outcome.ok) return;
-      expect(outcome.value.expansionCells).toBe(count);
-      expect(outcome.value.cost).toBe(count * 10_000);
-      expect(outcome.value.profile.coins).toBe(before - count * 10_000);
+      expect(outcome.value.expansionCells).toBe(index + 1);
+      expect(outcome.value.cost).toBe(price);
+      expect(outcome.value.profile.coins).toBe(before - price);
       // The original unit never moves.
       expect(outcome.value.profile.characters[0]).toEqual(character);
       profile = outcome.value.profile;
@@ -72,7 +97,7 @@ describe('Mirror Invasion: expansion purchase', () => {
   });
 
   it('fails safely when gold is insufficient and at maximum expansion', () => {
-    const poor = purchaseExpansion(profileWith([], { coins: 9_999 }), 2);
+    const poor = purchaseExpansion(profileWith([], { coins: 4_999 }), 2);
     expect(poor.ok).toBe(false);
     expect(poor.ok ? null : poor.error).toBe('insufficient-coins');
 

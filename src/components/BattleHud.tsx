@@ -1,10 +1,13 @@
 import { useGameController } from '../app/ControllerContext';
 import type { BattleHudView } from '../app/controller';
+import { BATTLE_SPEEDS } from '../game/domain/types';
 import { difficultyLabel, formatSeconds, t } from '../localization';
 import { Icon } from './Icon';
 
 export function BattleHud({ battle }: { battle: BattleHudView }) {
   const controller = useGameController();
+  const nextIndex = (BATTLE_SPEEDS.indexOf(battle.speed) + 1) % BATTLE_SPEEDS.length;
+  const nextSpeed = BATTLE_SPEEDS[nextIndex] ?? BATTLE_SPEEDS[0];
   const difficultyIcon =
     battle.difficulty === 'easy'
       ? 'life-heart'
@@ -54,7 +57,7 @@ export function BattleHud({ battle }: { battle: BattleHudView }) {
         <button
           type="button"
           className="hud-button"
-          onClick={() => controller.setBattleSpeed(battle.speed === 1 ? 2 : 1)}
+          onClick={() => controller.setBattleSpeed(nextSpeed)}
           aria-label={t('battleSpeed')}
           data-testid="battle-speed"
         >

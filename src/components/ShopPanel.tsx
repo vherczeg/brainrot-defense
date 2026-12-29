@@ -160,7 +160,7 @@ export function ShopPanel({ profile }: { profile: PlayerProfile }) {
 function ExpansionBlock({ profile }: { profile: PlayerProfile }) {
   const controller = useGameController();
   const count = Math.min(MAX_EXPANSION_CELLS, Math.max(0, Math.floor(profile.expansionCells)));
-  const cost = nextExpansionCost(count);
+  const cost = nextExpansionCost(count, profile.settings.difficulty);
   const maxed = cost === null;
   const tooExpensive = !maxed && profile.coins < (cost ?? 0);
   const nextColumn = EXPANSION_COLUMN_ORDER[count];

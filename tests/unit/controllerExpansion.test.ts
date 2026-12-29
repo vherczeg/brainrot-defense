@@ -28,7 +28,7 @@ describe('controller expansion purchase idempotency', () => {
 
     const profile = controller.getSnapshot().activeProfile;
     expect(profile?.expansionCells).toBe(1);
-    expect(profile?.coins).toBe(500_000 - 10_000);
+    expect(profile?.coins).toBe(500_000 - 5_000);
   });
 
   it('allows legitimate consecutive purchases as distinct user actions', async () => {
@@ -45,8 +45,7 @@ describe('controller expansion purchase idempotency', () => {
 
     const profile = controller.getSnapshot().activeProfile;
     expect(profile?.expansionCells).toBe(3);
-    // 10k + 20k + 30k
-    expect(profile?.coins).toBe(500_000 - 60_000);
+    expect(profile?.coins).toBe(500_000 - 19_500);
   });
 
   it('deducts the exact price for each purchase and never skips or repeats a cell', async () => {
@@ -62,12 +61,11 @@ describe('controller expansion purchase idempotency', () => {
 
     const profile = controller.getSnapshot().activeProfile;
     expect(profile?.expansionCells).toBe(6);
-    // 10 + 20 + 30 + 40 + 50 + 60 (×1000) = 210 000
-    expect(profile?.coins).toBe(500_000 - 210_000);
+    expect(profile?.coins).toBe(500_000 - 52_500);
   });
 
   it('prevents purchases when gold is insufficient', async () => {
-    const { controller, repository } = expansionController(0, 9_999);
+    const { controller, repository } = expansionController(0, 4_999);
     await controller.initialize();
     controller.enterGame();
 
@@ -75,7 +73,7 @@ describe('controller expansion purchase idempotency', () => {
     await repository.settle();
 
     expect(controller.getSnapshot().activeProfile?.expansionCells).toBe(0);
-    expect(controller.getSnapshot().activeProfile?.coins).toBe(9_999);
+    expect(controller.getSnapshot().activeProfile?.coins).toBe(4_999);
     expect(controller.getSnapshot().toast?.tone).toBe('error');
   });
 
@@ -104,6 +102,6 @@ describe('controller expansion purchase idempotency', () => {
     const profile = controller.getSnapshot().activeProfile;
     expect(profile?.expansionCells).toBe(1);
     expect(profile?.characters).toHaveLength(1);
-    expect(profile?.coins).toBe(500_000 - 10_000 - 100);
+    expect(profile?.coins).toBe(500_000 - 5_000 - 100);
   });
 });
