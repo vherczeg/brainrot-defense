@@ -50,9 +50,13 @@ export function BattleHud({ battle }: { battle: BattleHudView }) {
           <Icon name="shield" size={18} />
           {battle.guardianUsed ? t('guardianWardUsed') : t('guardianWard')}
         </button>
-        <span className="battle-hud__timer">
+        <span className="battle-hud__timer" data-testid="battle-time">
           <Icon name="timer" size={14} />
-          {t('battleTime')} {formatSeconds(battle.elapsedSec)}s
+          <span>
+            {t('battleTime')}{' '}
+            <span className="battle-hud__seconds">{formatSeconds(battle.elapsedSec)}</span>
+            {' s'}
+          </span>
         </span>
         <button
           type="button"
