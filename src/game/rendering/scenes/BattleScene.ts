@@ -1271,7 +1271,9 @@ export class BattleScene extends Phaser.Scene {
             ? '#7dff5a'
             : event.source === 'spin-aura'
               ? '#b6ff7a'
-              : undefined;
+              : event.source === 'explode'
+                ? '#ffae65'
+                : undefined;
         const strong = event.source === 'attack' &&
           (event.amplified || event.amount >= Math.max(20, event.maxHp * 0.28));
         this.spawnDamageText(at, event.amount, reduced, damageColor, strong);
@@ -1352,6 +1354,11 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'explode': {
         const at = gridToPixel(event.at.x, event.at.y);
+        if (event.typeId === 'bomb-imp') {
+          this.spawnBombImpBlast(at, event.radius * CELL, reduced);
+          this.controller.playSound('bomb-blast');
+          break;
+        }
         this.spawnFloatingText(at.px, at.py - 34, t('canvasExplode'), '#ff6b3a', 16);
         if (!reduced) {
           this.spawnRing(at.px, at.py, 0xff6b3a, 74, 420);
@@ -1694,6 +1701,7 @@ export class BattleScene extends Phaser.Scene {
     value: string,
     color: string,
     size: number,
+    rise = 40,
   ): void {
     const text = this.add
       .text(x, y, value, {
@@ -1708,7 +1716,7 @@ export class BattleScene extends Phaser.Scene {
     this.effectsLayer?.add(text);
     this.tweens.add({
       targets: text,
-      y: y - 40,
+      y: y - rise,
       alpha: 0,
       duration: 900,
       ease: 'Cubic.easeOut',
@@ -1741,6 +1749,77 @@ export class BattleScene extends Phaser.Scene {
       ease: 'Cubic.easeOut',
       onComplete: () => circle.destroy(),
     });
+  }
+
+  private spawnBombImpBlast(at: { px: number; py: number }, radius: number, reduced: boolean): void {
+    const blast = this.add.graphics({ x: at.px, y: at.py });
+    this.groundEffectsLayer?.add(blast);
+    const embers = reduced ? null : this.add.graphics({ x: at.px, y: at.py });
+    if (embers) this.effectsLayer?.add(embers);
+    const progress = { elapsed: 0 };
+    const draw = () => {
+      const time = progress.elapsed;
+      const opacity = 1 - time;
+      blast.clear();
+      blast.lineStyle(2, 0xffc478, 0.62 * opacity);
+      blast.strokeCircle(0, 0, radius);
+      if (!embers) return;
+
+      const expansion = 1 - (1 - time) ** 3;
+      const shockRadius = Math.max(12, radius * expansion);
+      blast.fillStyle(0xfa721e, 0.15 * opacity);
+      blast.fillCircle(0, 0, shockRadius);
+      blast.lineStyle(4, 0xffaa4c, 0.81 * opacity);
+      blast.strokeCircle(0, 0, shockRadius);
+      blast.fillStyle(0xffcc66, 0.55 * opacity ** 3);
+      blast.fillCircle(0, 0, 14 + expansion * 38);
+
+      blast.fillStyle(0x76504b, 0.44 * Math.sin(time * Math.PI) * opacity);
+      for (let index = 0; index < 6; index += 1) {
+        const angle = (index * Math.PI) / 3;
+        const distance = radius * expansion * 0.37;
+        blast.fillCircle(
+          Math.cos(angle) * distance,
+          Math.sin(angle) * distance,
+          9 + expansion * (14 + (index % 2) * 7),
+        );
+      }
+
+      embers.clear();
+      embers.fillStyle(0xff9d42, 0.46 * opacity ** 4);
+      embers.fillCircle(0, 0, 11 + expansion * 24);
+      for (let index = 0; index < 9; index += 1) {
+        const angle = (index * Math.PI * 2) / 9;
+        const distance = 10 + radius * expansion * (0.32 + (index % 3) * 0.08);
+        const trail = Math.max(4, distance - 15 * opacity);
+        embers.lineStyle(2.5, index % 2 === 0 ? 0xffe6a3 : 0xff9140, 0.96 * opacity);
+        embers.lineBetween(
+          Math.cos(angle) * trail,
+          Math.sin(angle) * trail,
+          Math.cos(angle) * distance,
+          Math.sin(angle) * distance,
+        );
+      }
+    };
+    draw();
+    this.tweens.add({
+      targets: progress,
+      elapsed: 1,
+      duration: 580,
+      onUpdate: draw,
+      onComplete: () => {
+        blast.destroy();
+        embers?.destroy();
+      },
+    });
+    this.spawnFloatingText(
+      at.px,
+      at.py - 68,
+      t('canvasBombImpBlast'),
+      '#ffbf76',
+      reduced ? 17 : 22,
+      reduced ? 0 : 18,
+    );
   }
 
   private spawnDeathBurst(

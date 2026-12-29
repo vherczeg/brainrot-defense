@@ -3,6 +3,8 @@ import { useGameController } from '../app/ControllerContext';
 import type { BattleResultView } from '../app/controller';
 import { encounterBosses } from '../game/domain/bossEncounter';
 import { CHARACTER_DEFINITIONS } from '../game/domain/characters';
+import { DIFFICULTY_IDS } from '../game/domain/difficulty';
+import { MAX_DEFEAT_AID_REWARDS } from '../game/domain/types';
 import { getWaveForProfile } from '../game/domain/waves';
 import { difficultyLabel, formatNumber, t } from '../localization';
 import { CreatureAvatar } from './CreatureAvatar';
@@ -24,6 +26,7 @@ export function ResultOverlay({
   const controller = useGameController();
   const wave = getWaveForProfile(profileId, result.waveId);
   const victory = result.outcome === 'victory';
+  const easierDifficulty = DIFFICULTY_IDS[DIFFICULTY_IDS.indexOf(result.difficulty) - 1];
   const bosses = encounterBosses(wave);
   const finale = result.completedAllWaves && !result.persistenceError;
   const tier =
@@ -135,6 +138,13 @@ export function ResultOverlay({
                     : 'resultFormationDefeatAdvice',
               )}
             </p>
+            {!result.persistenceError && result.defeatXpCount >= 2 && easierDifficulty ? (
+              <p data-testid="result-defeat-difficulty-tip">
+                <strong>
+                  {t('resultDefeatDifficultyTip', { difficulty: difficultyLabel(easierDifficulty) })}
+                </strong>
+              </p>
+            ) : null}
           </div>
         ) : null}
 
@@ -168,11 +178,25 @@ export function ResultOverlay({
               {celebrating && result.rewardCoins > 0 ? <FlyingCoins large={bossVictory} /> : null}
             </div>
           ) : (
-            <div className="reward-box reward-box--comfort">
+            <div
+              className={`reward-box reward-box--${result.defeatAidTier === null ? 'comfort' : 'gold'}`}
+              data-testid="result-defeat-gold"
+            >
               <Icon name="coin" size={24} />
               <div>
-                <p className="panel-label">{t('resultComfort')}</p>
+                <p className="panel-label">
+                  {t(result.defeatAidTier === null ? 'resultComfort' : 'resultDefeatAid')}
+                </p>
                 <p className="reward-amount">+{formatNumber(result.comfortCoins)}</p>
+                {result.defeatAidTier !== null ? (
+                  <p className="progression-hint">
+                    {t(
+                      result.defeatAidTier === MAX_DEFEAT_AID_REWARDS
+                        ? 'resultDefeatAidFinal'
+                        : 'resultDefeatAidHint',
+                    )}
+                  </p>
+                ) : null}
               </div>
               <div className="result-comfort-art" aria-hidden="true">
                 <CreatureAvatar kind="laser-crocodile" size={44} />
@@ -226,7 +250,7 @@ export function ResultOverlay({
         {!result.persistenceError && result.levelUps.length > 0 ? (
           <div className="level-up-box" data-testid="result-level-ups">
             <p className="panel-label">{t('resultLevelUps')}</p>
-          <ul className="level-up-list" tabIndex={result.levelUps.length > 4 ? 0 : undefined}>
+            <ul className="level-up-list" tabIndex={result.levelUps.length > 4 ? 0 : undefined}>
               {result.levelUps.map((levelUp) => (
                 <li key={levelUp.characterId}>
                   <Icon name="bolt" size={16} />

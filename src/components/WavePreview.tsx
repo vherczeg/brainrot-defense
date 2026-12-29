@@ -29,6 +29,7 @@ export function WavePreview({ profile }: { profile: PlayerProfile }) {
   const modifier = waveModifierConfig(wave.modifier);
   const surpriseBoss = isSurpriseBossWaveFor(profile.profileId, wave.id);
   const bosses = encounterBosses(wave);
+  const hasBombImp = wave.enemies.some(({ typeId }) => typeId === 'bomb-imp');
   const counter = bosses.some(({ abilities }) => abilities?.spinShield) ? 'waveCounterSpin' :
     bosses.some(({ abilities }) => abilities?.phaseShift) ? 'waveCounterPhase' :
     bosses.some(({ abilities }) => abilities?.earthquake) ? 'waveCounterQuake' : null;
@@ -67,6 +68,11 @@ export function WavePreview({ profile }: { profile: PlayerProfile }) {
       {counter ? (
         <p className="wave-modifier wave-preview__counter" data-testid="wave-counter">
           <Icon name="shield" size={14} /> {t(counter)}
+        </p>
+      ) : null}
+      {hasBombImp ? (
+        <p className="wave-modifier wave-preview__counter">
+          <Icon name="bolt" size={14} /> {t('waveCounterBombImp')}
         </p>
       ) : null}
       {modifier ? (

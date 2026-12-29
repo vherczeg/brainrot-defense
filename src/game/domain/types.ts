@@ -15,6 +15,7 @@ export const MAX_COINS = 1_000_000_000;
 export const MAX_NEXT_CHARACTER_ID = 2_000_000_000;
 export const MAX_PROFILES = 3;
 export const MAX_DEFEAT_XP_REWARDS = 3;
+export const MAX_DEFEAT_AID_REWARDS = 7;
 export const DEFEAT_XP_RATE = 0.2;
 export const MAX_UPGRADE_LEVEL = 25;
 export const MAX_UPGRADE_ENTRIES = 20;
@@ -60,7 +61,12 @@ export type Team = 'ally' | 'enemy';
 export type AttackKind =
   'laser' | 'lightning' | 'ranged' | 'frost' | 'melee' | 'boss-smash' | 'claw' | 'poison';
 export type BattleStatus = 'running' | 'victory' | 'defeat';
-export type BattleSpeed = 1 | 2;
+export const BATTLE_SPEEDS = [1, 2, 3] as const;
+export type BattleSpeed = (typeof BATTLE_SPEEDS)[number];
+
+export function isBattleSpeed(value: unknown): value is BattleSpeed {
+  return BATTLE_SPEEDS.some((speed) => speed === value);
+}
 export type Difficulty = 'easy' | 'normal' | 'hard' | 'extreme';
 export type GameScreen = 'loading' | 'menu' | 'profiles' | 'game' | 'error';
 export type GamePhase = 'preparation' | 'battle' | 'result';
@@ -101,6 +107,7 @@ export interface PlayerProfile {
   readonly completedWaves: readonly number[];
   readonly characters: readonly CharacterInstance[];
   readonly defeatXpCounts: readonly number[];
+  readonly defeatAidCounts?: readonly number[];
   readonly upgrades: Readonly<Record<string, number>>;
   readonly expansionCells: number;
   readonly settings: GameSettings;

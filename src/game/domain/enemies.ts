@@ -266,7 +266,7 @@ export const ENEMY_DEFINITIONS: Readonly<Record<EnemyTypeId, EnemyDefinition>> =
   'bomb-imp': {
     id: 'bomb-imp',
     nameHu: 'Bomba Manó',
-    descriptionHu: 'Ha legyőzöd, felrobban, és megsebzi a közelben lévő védőket.',
+    descriptionHu: 'Közelharcban támad. Legyőzésekor két mezőnyi körben sebzi a védőket.',
     baseHp: 140,
     baseAttack: 14,
     attackIntervalSec: 1,
@@ -278,7 +278,7 @@ export const ENEMY_DEFINITIONS: Readonly<Record<EnemyTypeId, EnemyDefinition>> =
     isBoss: false,
     abilities: {
       ...EMPTY_ABILITIES,
-      explode: { radius: 2, factor: 1.2 },
+      explode: { radius: 2, factor: 1.5 },
     },
     colors: { primary: 0x4a4a4a, secondary: 0x1a1a1a, accent: 0xff6b3a },
   },

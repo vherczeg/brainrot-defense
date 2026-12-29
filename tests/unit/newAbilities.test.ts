@@ -4,6 +4,7 @@ import {
   createBattleState,
   entityDistance,
   runBattleToCompletion,
+  stepBattle,
 } from '../../src/game/simulation/battle';
 import type { BattleUnit } from '../../src/game/simulation/types';
 import { oneEnemyWave, unit, waveWith } from './testFixtures';
@@ -79,20 +80,36 @@ describe('new enemy abilities', () => {
     expect(spawned.every((entry) => entry.team === 'enemy')).toBe(true);
   });
 
-  it('bomb imps explode on death and hurt nearby allies', () => {
+  it('a level-nine bomb imp bursts once and damages defenders within two cells', () => {
     const wave = waveWith([
-      { typeId: 'bomb-imp', level: 4, col: 2, row: 2 },
+      { typeId: 'bomb-imp', level: 9, col: 2, row: 2 },
       { typeId: 'mini-brainrot', level: 4, col: 4, row: 2 },
     ]);
-    const result = runBattleToCompletion(
-      createBattleState(
-        [unit('unit-1', 'laser-crocodile', 4, 2, 3), unit('unit-2', 'armored-rhino', 4, 2, 4)],
-        wave,
-        1,
-      ),
+    const state = createBattleState(
+      [
+        unit('unit-1', 'laser-crocodile', 4, 2, 3),
+        unit('unit-2', 'armored-rhino', 4, 2, 4),
+        unit('unit-3', 'frost-owl', 4, 5, 4),
+      ],
+      wave,
     );
+    const result = stepBattle({
+      ...state,
+      units: state.units.map((entry) => ({
+        ...entry,
+        hp: entry.typeId === 'bomb-imp' ? 1 : entry.hp,
+        cooldown: entry.id === 'unit-1' ? 0 : 5,
+      })),
+    });
     const explosionEvents = result.events.filter((event) => event.type === 'explode');
-    expect(explosionEvents.length).toBeGreaterThan(0);
+    expect(explosionEvents).toMatchObject([{ typeId: 'bomb-imp', radius: 2 }]);
+    const blastHits = result.events.filter(
+      (event) => event.type === 'damage' && event.source === 'explode',
+    );
+    expect(blastHits).toMatchObject([
+      { unitId: 'unit-1', amount: 65 },
+      { unitId: 'unit-2', amount: 46 },
+    ]);
   });
 
   it('enrage increases damage after the threshold', () => {

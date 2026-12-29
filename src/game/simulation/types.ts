@@ -190,7 +190,9 @@ export type BattleEvent =
   | {
       readonly type: 'explode';
       readonly unitId: string;
+      readonly typeId: BattleUnit['typeId'];
       readonly at: BattlePoint;
+      readonly radius: number;
     }
   | {
       readonly type: 'earthquake';

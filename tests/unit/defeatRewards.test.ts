@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { resolveDefeatRewards } from '../../src/game/commands/profileCommands';
+import {
+  resolveBattleRewards,
+  resolveDefeatRewards,
+} from '../../src/game/commands/profileCommands';
 import { characterLevelFromXp, defeatXpPerUnit } from '../../src/game/domain/progression';
 import { MAX_DEFEAT_XP_REWARDS } from '../../src/game/domain/types';
 import { profileWith, unit } from './testFixtures';
@@ -22,42 +25,47 @@ function waveTenProfile(overrides = {}) {
 }
 
 describe('defeat gold and XP rewards', () => {
-  it('grants 50 gold and 20% XP to every participant on the first defeat', () => {
+  it('grants 100 gold and 20% XP to every participant on the first defeat', () => {
     const profile = waveTenProfile();
     const result = resolveDefeatRewards(profile, 10, ['unit-1', 'unit-2'], 2);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    expect(result.value.comfortCoins).toBe(50);
+    expect(result.value.comfortCoins).toBe(100);
+    expect(result.value.defeatAidTier).toBe(1);
     expect(result.value.xpPerUnit).toBe(42);
     expect(result.value.totalXpAwarded).toBe(84);
     expect(result.value.defeatXpCountBefore).toBe(0);
     expect(result.value.defeatXpCountAfter).toBe(1);
     expect(result.value.defeatXpEligible).toBe(true);
-    expect(result.value.profile.coins).toBe(50);
+    expect(result.value.profile.coins).toBe(100);
     expect(result.value.profile.characters.map((c) => c.totalXp)).toEqual([42, 42, 0]);
     expect(result.value.profile.defeatXpCounts[9]).toBe(1);
   });
 
-  it('grants all three eligible defeat XP rewards, then coins only', () => {
+  it('caps aid at seven payouts and XP at three payouts on the same wave', () => {
     let profile = waveTenProfile();
     const perParticipant: number[] = [];
     const coins: number[] = [];
-    for (let attempt = 1; attempt <= 4; attempt += 1) {
+    const tiers: (number | null)[] = [];
+    for (let attempt = 1; attempt <= 9; attempt += 1) {
       const result = resolveDefeatRewards(profile, 10, ['unit-1', 'unit-2'], attempt);
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       profile = result.value.profile;
       perParticipant.push(result.value.xpPerUnit);
       coins.push(result.value.comfortCoins);
+      tiers.push(result.value.defeatAidTier);
       expect(result.value.defeatXpCountAfter).toBe(Math.min(attempt, MAX_DEFEAT_XP_REWARDS));
     }
 
-    expect(perParticipant).toEqual([42, 42, 42, 0]);
-    expect(coins).toEqual([50, 50, 50, 50]);
-    expect(profile.coins).toBe(200);
+    expect(perParticipant).toEqual([42, 42, 42, 0, 0, 0, 0, 0, 0]);
+    expect(coins).toEqual([100, 200, 400, 800, 1_600, 3_200, 6_400, 50, 50]);
+    expect(tiers).toEqual([1, 2, 3, 4, 5, 6, 7, null, null]);
+    expect(profile.coins).toBe(12_800);
     expect(profile.characters.map((c) => c.totalXp)).toEqual([126, 126, 0]);
     expect(profile.defeatXpCounts[9]).toBe(MAX_DEFEAT_XP_REWARDS);
+    expect(profile.defeatAidCounts?.[9]).toBe(7);
   });
 
   it('rounds defeat XP down and distinguishes first-clear from replay XP', () => {
@@ -77,6 +85,7 @@ describe('defeat gold and XP rewards', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.xpPerUnit).toBe(10);
+    expect(result.value).toMatchObject({ comfortCoins: 50, defeatAidTier: null });
   });
 
   it('does not award XP to reserve characters and can trigger level-ups', () => {
@@ -110,22 +119,43 @@ describe('defeat gold and XP rewards', () => {
     const normal = waveTenProfile({
       settings: { soundEnabled: true, reducedMotion: false, battleSpeed: 1, difficulty: 'normal' },
     });
-    const hard = waveTenProfile({
-      settings: { soundEnabled: true, reducedMotion: false, battleSpeed: 1, difficulty: 'hard' },
-    });
     const normalResult = resolveDefeatRewards(normal, 10, ['unit-1'], 2);
-    const hardResult = resolveDefeatRewards(hard, 10, ['unit-1'], 2);
-    expect(normalResult.ok && hardResult.ok).toBe(true);
-    if (!normalResult.ok || !hardResult.ok) return;
+    expect(normalResult.ok).toBe(true);
+    if (!normalResult.ok) return;
+    const afterFirstDefeat = normalResult.value.profile;
+    const hard = {
+      ...afterFirstDefeat,
+      settings: { ...afterFirstDefeat.settings, difficulty: 'hard' as const },
+    };
+    const hardResult = resolveDefeatRewards(hard, 10, ['unit-1'], 3);
+    expect(hardResult.ok).toBe(true);
+    if (!hardResult.ok) return;
     expect(normalResult.value.defeatXpCountAfter).toBe(1);
-    expect(hardResult.value.defeatXpCountAfter).toBe(1);
+    expect(hardResult.value.defeatXpCountAfter).toBe(2);
     expect(normalResult.value.xpPerUnit).toBe(hardResult.value.xpPerUnit);
+    expect(hardResult.value).toMatchObject({ comfortCoins: 200, defeatAidTier: 2 });
 
     const differentWave = resolveDefeatRewards(normal, 9, ['unit-1'], 2);
     expect(differentWave.ok).toBe(true);
     if (!differentWave.ok) return;
     expect(differentWave.value.profile.defeatXpCounts[9]).toBe(0);
     expect(differentWave.value.profile.defeatXpCounts[8]).toBe(1);
+  });
+
+  it('ends aid when the player wins the wave and starts at 100 on the next wave', () => {
+    const lost = resolveDefeatRewards(waveTenProfile(), 10, ['unit-1'], 2);
+    if (!lost.ok) throw new Error(lost.error);
+    const won = resolveBattleRewards(lost.value.profile, 10, ['unit-1'], 3);
+    if (!won.ok) throw new Error(won.error);
+
+    expect(resolveDefeatRewards(won.value.profile, 10, ['unit-1'], 4)).toMatchObject({
+      ok: true,
+      value: { comfortCoins: 50, defeatAidTier: null },
+    });
+    expect(resolveDefeatRewards(won.value.profile, 11, ['unit-1'], 4)).toMatchObject({
+      ok: true,
+      value: { comfortCoins: 100, defeatAidTier: 1 },
+    });
   });
 
   it('rejects rewards at the coin cap without incrementing the counter', () => {

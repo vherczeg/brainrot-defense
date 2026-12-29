@@ -29,14 +29,15 @@ import {
 } from '../domain/upgrades';
 import {
   MAX_COINS,
+  MAX_DEFEAT_AID_REWARDS,
   MAX_DEFEAT_XP_REWARDS,
   MAX_MERGE_RANK,
   MAX_NEXT_CHARACTER_ID,
   MAX_UPGRADE_ENTRIES,
   TOTAL_WAVES,
   fail,
+  isBattleSpeed,
   ok,
-  type BattleSpeed,
   type CharacterInstance,
   type Difficulty,
   type CharacterTypeId,
@@ -106,6 +107,7 @@ export interface BattleLevelUp {
 export interface DefeatRewardOutcome {
   readonly profile: PlayerProfile;
   readonly comfortCoins: number;
+  readonly defeatAidTier: number | null;
   readonly xpPerUnit: number;
   readonly totalXpAwarded: number;
   readonly levelUps: readonly BattleLevelUp[];
@@ -364,11 +366,17 @@ export function resolveDefeatRewards(
 ): Result<DefeatRewardOutcome> {
   const wave = getWave(waveId);
   if (!wave) return fail('invalid-wave');
-  const comfortCoins = defeatComfortCoins(profile.settings.difficulty);
-  if (profile.coins > MAX_COINS - comfortCoins) return fail('coin-overflow');
 
   const firstCompletion = !profile.completedWaves.includes(waveId);
   const counterIndex = waveId - 1;
+  const aidCount = profile.defeatAidCounts?.[counterIndex] ?? 0;
+  const defeatAidTier = firstCompletion && aidCount < MAX_DEFEAT_AID_REWARDS ? aidCount + 1 : null;
+  const comfortCoins =
+    defeatAidTier === null
+      ? defeatComfortCoins(profile.settings.difficulty)
+      : 100 * 2 ** (defeatAidTier - 1);
+  if (profile.coins > MAX_COINS - comfortCoins) return fail('coin-overflow');
+
   const countBefore = profile.defeatXpCounts[counterIndex] ?? 0;
   const eligible = countBefore < MAX_DEFEAT_XP_REWARDS;
   const xpPerUnit = eligible ? defeatXpPerUnit(waveId, firstCompletion) : 0;
@@ -399,6 +407,15 @@ export function resolveDefeatRewards(
   );
   if (eligible) defeatXpCounts[counterIndex] = countBefore + 1;
 
+  const aidProgress =
+    defeatAidTier === null
+      ? {}
+      : {
+          defeatAidCounts: Array.from({ length: TOTAL_WAVES }, (_, index) =>
+            index === counterIndex ? defeatAidTier : (profile.defeatAidCounts?.[index] ?? 0),
+          ),
+        };
+
   return ok({
     profile: updated(
       {
@@ -406,10 +423,12 @@ export function resolveDefeatRewards(
         coins: profile.coins + comfortCoins,
         characters,
         defeatXpCounts,
+        ...aidProgress,
       },
       now,
     ),
     comfortCoins,
+    defeatAidTier,
     xpPerUnit,
     totalXpAwarded,
     levelUps,
@@ -544,8 +563,9 @@ export function updateSettings(
   settings: Partial<GameSettings>,
   now = Date.now(),
 ): PlayerProfile {
-  const battleSpeed: BattleSpeed =
-    settings.battleSpeed === 2 ? 2 : settings.battleSpeed === 1 ? 1 : profile.settings.battleSpeed;
+  const battleSpeed = isBattleSpeed(settings.battleSpeed)
+    ? settings.battleSpeed
+    : profile.settings.battleSpeed;
   const difficulty: Difficulty = isDifficulty(settings.difficulty)
     ? settings.difficulty
     : profile.settings.difficulty;

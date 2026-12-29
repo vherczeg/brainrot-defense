@@ -378,7 +378,9 @@ function applyExplosion(
   events.push({
     type: 'explode',
     unitId: target.id,
+    typeId: target.typeId,
     at: pointOf(target),
+    radius: ability.radius,
   });
   for (const victim of units) {
     if (!victim.alive || victim.team === target.team) continue;

@@ -9,13 +9,15 @@ import {
   FIRST_CAMPAIGN_TOTAL_WAVES,
   MAX_ARMY_SIZE,
   MAX_COINS,
+  MAX_DEFEAT_AID_REWARDS,
+  MAX_DEFEAT_XP_REWARDS,
   MAX_EXPANSION_CELLS,
   MAX_NEXT_CHARACTER_ID,
   PREVIOUS_TOTAL_WAVES,
   TOTAL_WAVES,
   fail,
+  isBattleSpeed,
   ok,
-  type BattleSpeed,
   type CharacterInstance,
   type Difficulty,
   type GameSettings,
@@ -97,7 +99,7 @@ function isSafeId(value: unknown): value is string {
 function parseSettings(value: unknown): Result<GameSettings> {
   if (!isRecord(value)) return fail('invalid-import', 'settings');
   const battleSpeed = value.battleSpeed;
-  if (battleSpeed !== 1 && battleSpeed !== 2) {
+  if (!isBattleSpeed(battleSpeed)) {
     return fail('invalid-import', 'settings.battleSpeed');
   }
   if (typeof value.soundEnabled !== 'boolean') {
@@ -118,7 +120,7 @@ function parseSettings(value: unknown): Result<GameSettings> {
     soundEnabled: value.soundEnabled,
     ...(soundVolume === undefined ? {} : { soundVolume }),
     reducedMotion: value.reducedMotion,
-    battleSpeed: battleSpeed as BattleSpeed,
+    battleSpeed,
     difficulty: (rawDifficulty ?? 'normal') as Difficulty,
   });
 }
@@ -248,16 +250,20 @@ function parseBaseProfile(value: Record<string, unknown>): Result<{
   });
 }
 
-function parseDefeatXpCounts(value: unknown): Result<readonly number[]> {
+function parseDefeatCounts(
+  value: unknown,
+  field: 'defeatXpCounts' | 'defeatAidCounts',
+  maxCount: number,
+): Result<readonly number[]> {
   if (value === undefined) return ok(Array.from({ length: TOTAL_WAVES }, () => 0));
   // Saves written by earlier 20-wave versions store a shorter array. Pad with zeros so the
   // campaign extension never invalidates existing progress.
   if (!Array.isArray(value) || value.length > TOTAL_WAVES) {
-    return fail('invalid-import', 'defeatXpCounts');
+    return fail('invalid-import', field);
   }
   const counts: number[] = [];
   for (const count of value) {
-    if (!isInt(count, 0, 3)) return fail('invalid-import', 'defeatXpCounts.item');
+    if (!isInt(count, 0, maxCount)) return fail('invalid-import', `${field}.item`);
     counts.push(count);
   }
   while (counts.length < TOTAL_WAVES) counts.push(0);
@@ -348,8 +354,13 @@ export function validateProfile(value: unknown): Result<PlayerProfile> {
   if (!base.ok) return base;
   const characters = parseCharacterList(value.characters, parseCharacter, (character) => character);
   if (!characters.ok) return characters;
-  const defeatXpCounts = parseDefeatXpCounts(value.defeatXpCounts);
+  const defeatXpCounts = parseDefeatCounts(value.defeatXpCounts, 'defeatXpCounts', MAX_DEFEAT_XP_REWARDS);
   if (!defeatXpCounts.ok) return defeatXpCounts;
+  const defeatAidCounts =
+    value.defeatAidCounts === undefined
+      ? ok(undefined)
+      : parseDefeatCounts(value.defeatAidCounts, 'defeatAidCounts', MAX_DEFEAT_AID_REWARDS);
+  if (!defeatAidCounts.ok) return defeatAidCounts;
   // A unit may only occupy a third-row cell that the profile has actually purchased.
   const unlockedColumns = unlockedExpansionColumns(base.value.expansionCells);
   for (const character of characters.value) {
@@ -366,6 +377,7 @@ export function validateProfile(value: unknown): Result<PlayerProfile> {
     completedWaves: base.value.completedWaves,
     characters: characters.value,
     defeatXpCounts: defeatXpCounts.value,
+    ...(defeatAidCounts.value === undefined ? {} : { defeatAidCounts: defeatAidCounts.value }),
     upgrades: base.value.upgrades,
     expansionCells: base.value.expansionCells,
     settings: base.value.settings,

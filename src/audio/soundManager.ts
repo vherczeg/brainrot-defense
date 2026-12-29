@@ -9,6 +9,7 @@ export type SoundName =
   | 'lightning'
   | 'boss'
   | 'hit'
+  | 'bomb-blast'
   | 'victory'
   | 'boss-victory'
   | 'campaign-victory'
@@ -44,6 +45,10 @@ const TONES: Readonly<Record<SoundName, readonly Tone[]>> = {
     { frequency: 500, duration: 0.06, type: 'square', volume: 0.02, delay: 0.03 },
   ],
   hit: [{ frequency: 180, duration: 0.04, type: 'square', volume: 0.018 }],
+  'bomb-blast': [
+    { frequency: 152, duration: 0.18, type: 'sine', volume: 0.10, slideTo: 48 },
+    { frequency: 620, duration: 0.065, type: 'triangle', volume: 0.045, slideTo: 140 },
+  ],
   boss: [
     { frequency: 83, duration: 0.46, type: 'sine', volume: 0.12, slideTo: 40 },
     { frequency: 155, duration: 0.65, type: 'triangle', volume: 0.06, delay: 0.08, slideTo: 66 },

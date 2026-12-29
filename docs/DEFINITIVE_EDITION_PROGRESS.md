@@ -148,3 +148,19 @@ A végleges production build, a csomagolt eszközök és a buildfüggő offline 
 ## Bővítőmezők árai nehézség szerint
 
 Normálon a hat mező ára sorrendben 5 000, 6 500, 8 000, 9 500, 11 000 és 12 500 arany, összesen 52 500. Könnyűn 10% kedvezmény jár, Nehézen 10%, Végtelenen 20% a felár. A bolt a vásárláskor kiválasztott nehézség és a már feloldott mezők száma alapján jeleníti meg és vonja le a következő mező árát.
+
+## Esélykiegyenlítő bónusz
+
+Egy még meg nem nyert hullámon az első hét vereség után 100, 200, 400, 800, 1 600, 3 200 és 6 400 arany jár. A hetedik kifizetés után, valamint a már megnyert hullámok újrajátszásakor a nehézség szerinti alapvigaszdíj jár. A támogatás hullámonként halad, és újratöltés vagy nehézségváltás után is megmarad. A feladás nem ad kifizetést. A vereségért járó TP külön követi a hullámonkénti három alkalmat.
+
+Az adott hullám második vereségétől az eredményképernyő egy fokozattal könnyebb módot ajánl. A játékos a felkészülésnél válthat.
+
+## 3×-os csatasebesség
+
+A 3×-os tempó a csata sebességgombján, a szünetmenüben és a beállításokban is választható. A kiválasztott sebesség a profilhoz mentődik. A csata és az animáció ugyanahhoz a tempóhoz igazodik. A szimuláció 3×-on is megőrzi a részleges lépést lassabb képkockák esetén.
+
+## A Bomba Manó robbanása
+
+A 45. hullámtól felbukkanó Bomba Manó legyőzésekor a két mezőnyi körben álló védőket a saját támadásának 150%-ával sebzi az eddigi 120% helyett. Normálon a 45. hullám robbanása páncél előtt 52 helyett 65 sebzés. A lökéshullám jelöli a valódi hatósugarat, a szikrák és a füst mutatják a robbanás helyét, az érintett védők sebzésszámai narancsszínűek. Csökkentett mozgásnál a kör a helyén marad.
+
+A 45., 46., 73., 85. és 100. hullámban 200 páros csatapróba futott a régi és az új szorzóval, azonos seregekkel és magokkal, mind a négy nehézségen. Mindkét változat 173 győzelmet hozott ebben a mintában. A 45. hullám futó játékban asztalon és mobilon is lezárult, mindhárom robbanás megjelent.

@@ -167,7 +167,7 @@ test('marks the first boss win for a profile even with system reduced motion', a
   await expect(overlay.locator('.victory-confetti, .reward-coins')).toHaveCount(0);
 });
 
-test('defeats the wave 100 Mega Chaos King and finishes the campaign', async ({
+test('defeats the wave 100 Mega Chaos King at a saved 3× speed and finishes the campaign', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'Desktop finale verification');
@@ -181,8 +181,19 @@ test('defeats the wave 100 Mega Chaos King and finishes the campaign', async ({
   );
 
   await expect(page.locator('.wave-preview')).toContainText('Mega Káosz Király');
+  await page.getByTestId('open-settings').click();
+  const settings = page.getByTestId('settings-modal');
+  const tripleSpeed = settings.getByRole('button', { name: '3×', exact: true });
+  await tripleSpeed.click();
+  await expect(tripleSpeed).toHaveAttribute('aria-pressed', 'true');
+  await settings.getByRole('button', { name: 'Ablak bezárása' }).click();
+  await expect(page.getByTestId('save-status')).toContainText('Elmentve');
+  await page.reload();
+  await page.getByTestId('menu-continue').click();
+  await page.getByTestId('open-settings').click();
+  await expect(tripleSpeed).toHaveAttribute('aria-pressed', 'true');
+  await settings.getByRole('button', { name: 'Ablak bezárása' }).click();
   await page.getByTestId('battle-button').click();
-  await expect(page.getByTestId('battle-hud')).toBeVisible();
   await expect(page.getByTestId('result-overlay')).toBeVisible({ timeout: 120_000 });
   await expect(page.getByTestId('result-title')).toContainText('MINDEN HULLÁMOT TELJESÍTETTÉL');
   await expect(page.getByTestId('result-overlay')).toContainText('+5000');

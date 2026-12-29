@@ -91,6 +91,7 @@ export interface BattleResultView {
   readonly difficulty: Difficulty;
   readonly rewardCoins: number;
   readonly comfortCoins: number;
+  readonly defeatAidTier: number | null;
   readonly firstCompletion: boolean;
   readonly firstCompletionBonus: number;
   readonly firstBossVictory: boolean;
@@ -1208,6 +1209,7 @@ export class GameController {
           difficulty,
           rewardCoins: 0,
           comfortCoins: 0,
+          defeatAidTier: null,
           firstCompletion: false,
           firstCompletionBonus: 0,
           firstBossVictory: false,
@@ -1240,6 +1242,7 @@ export class GameController {
         difficulty,
         rewardCoins: resolved.value.rewardCoins,
         comfortCoins: 0,
+        defeatAidTier: null,
         firstCompletion: resolved.value.firstCompletion,
         firstCompletionBonus: resolved.value.firstCompletionBonus,
         firstBossVictory: bosses.length > 0 && resolved.value.firstCompletion &&
@@ -1299,6 +1302,7 @@ export class GameController {
       difficulty,
       rewardCoins: 0,
       comfortCoins: defeated.ok ? defeated.value.comfortCoins : 0,
+      defeatAidTier: defeated.ok ? defeated.value.defeatAidTier : null,
       firstCompletion: false,
       firstCompletionBonus: 0,
       firstBossVictory: false,
@@ -1343,7 +1347,11 @@ export class GameController {
           this.result = result;
           this.phase = 'result';
           this.sound.play('defeat');
-          this.showToastKey('toastComfort', { coins: result.comfortCoins }, 'info');
+          this.showToastKey(
+            result.defeatAidTier === null ? 'toastComfort' : 'toastDefeatAid',
+            { coins: result.comfortCoins },
+            'info',
+          );
         }
       } else if (stillActive) {
         this.failBattlePersistence(result);
@@ -1363,6 +1371,7 @@ export class GameController {
       ...result,
       rewardCoins: 0,
       comfortCoins: 0,
+      defeatAidTier: null,
       firstCompletionBonus: 0,
       xpPerUnit: 0,
       totalXpAwarded: 0,

@@ -53,15 +53,17 @@ describe('deterministic battle simulation', () => {
     expect(JSON.stringify(slow.getState().units)).toBe(JSON.stringify(fast.getState().units));
   });
 
-  it('produces the same result at 1x and 2x battle speed', () => {
+  it('produces the same result at 1×, 2× and 3× battle speed', () => {
     const normal = new BattleSession(initialState(), 1);
     runSession(normal, 16);
     const double = new BattleSession(initialState(), 2);
     runSession(double, 16);
+    const triple = new BattleSession(initialState(), 3);
+    runSession(triple, 250);
 
-    expect(normal.getState().status).toBe(double.getState().status);
-    expect(normal.getState().ticks).toBe(double.getState().ticks);
-    expect(JSON.stringify(normal.getState().units)).toBe(JSON.stringify(double.getState().units));
+    expect(normal.isFinished()).toBe(true);
+    expect(double.getState()).toEqual(normal.getState());
+    expect(triple.getState()).toEqual(normal.getState());
   });
 
   it('matches manual fixed-step advancement', () => {
@@ -81,11 +83,14 @@ describe('deterministic battle simulation', () => {
     expect(characters).toEqual(before);
   });
 
-  it('caps catch-up work after a long frame gap', () => {
-    const session = new BattleSession(initialState(), 2);
+  it('caps catch-up at 3× and preserves the partial tick for the next frame', () => {
+    const session = new BattleSession(initialState(), 3);
     session.advance(10_000);
-    const ticksAfterHugeDelta = session.getState().ticks;
-    expect(ticksAfterHugeDelta).toBeLessThanOrEqual(20);
-    expect(ticksAfterHugeDelta).toBeGreaterThan(0);
+    expect(session.getState().ticks).toBe(22);
+    expect(session.getRenderFrame().fraction).toBeCloseTo(0.5);
+
+    session.advance(250);
+    expect(session.getState().ticks).toBe(45);
+    expect(session.getRenderFrame().fraction).toBeCloseTo(0);
   });
 });

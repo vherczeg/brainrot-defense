@@ -3,7 +3,6 @@ import { FIXED_TICK_SECONDS, type BattleEvent, type BattleState } from './types'
 import type { BattleSpeed } from '../domain/types';
 
 const MAX_FRAME_DELTA_MS = 250;
-const MAX_STEPS_PER_ADVANCE = 20;
 
 export interface BattleRenderFrame {
   readonly current: BattleState;
@@ -78,22 +77,17 @@ export class BattleSession {
     const boundedDelta = Math.min(MAX_FRAME_DELTA_MS, deltaMs);
     this.accumulator += (boundedDelta / 1000) * this.speed;
 
-    let steps = 0;
-    while (this.accumulator + 1e-12 >= FIXED_TICK_SECONDS && steps < MAX_STEPS_PER_ADVANCE) {
+    // The bounded delta allows at most 23 ticks at 3×, including any previous remainder.
+    while (this.accumulator + 1e-12 >= FIXED_TICK_SECONDS) {
       this.previous = this.state;
       const result = stepBattle(this.state);
       this.state = result.state;
       this.pendingEvents.push(...result.events);
       this.accumulator -= FIXED_TICK_SECONDS;
-      steps += 1;
       if (this.state.status !== 'running') {
         this.accumulator = 0;
         break;
       }
-    }
-
-    if (steps >= MAX_STEPS_PER_ADVANCE) {
-      this.accumulator = 0;
     }
   }
 }
