@@ -1,3 +1,4 @@
+import { isMultiverseWave } from '../domain/multiverse';
 import type {
   AttackKind,
   BattleStatus,
@@ -10,8 +11,10 @@ import type {
 export const FIXED_TICK_SECONDS = 1 / 30;
 export const MAX_BATTLE_SECONDS = 90;
 export const MAX_BATTLE_SECONDS_LATE = 120;
+export const MAX_MULTIVERSE_BATTLE_SECONDS = 180;
 
 export function maxBattleSeconds(waveId: number): number {
+  if (isMultiverseWave(waveId)) return MAX_MULTIVERSE_BATTLE_SECONDS;
   return waveId <= 20 ? MAX_BATTLE_SECONDS : MAX_BATTLE_SECONDS_LATE;
 }
 

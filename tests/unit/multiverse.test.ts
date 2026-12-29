@@ -16,6 +16,8 @@ import {
   isValidEnemyPosition,
   waveReplayRewardCoins,
 } from '../../src/game/domain/waves';
+import { createBattleState, stepBattle } from '../../src/game/simulation/battle';
+import { FIXED_TICK_SECONDS, maxBattleSeconds } from '../../src/game/simulation/types';
 import {
   parseProfileFromImport,
   serializeEnvelope,
@@ -45,6 +47,23 @@ const formationMilestones = [
 const descendingMilestones = [...formationMilestones].reverse();
 
 describe('Super Boss Multiverse', () => {
+  it('lets Multiverse battles continue until 180 seconds', () => {
+    expect([20, 21, 100, 101, 999].map(maxBattleSeconds)).toEqual([90, 120, 120, 180, 180]);
+
+    const wave = getWaveForProfile('multiverse-time-limit', 300)!;
+    const battle = createBattleState(army, wave);
+    const units = battle.units.map((unit) => ({ ...unit, frozenSec: 1 }));
+    const at = (seconds: number) =>
+      stepBattle({ ...battle, units, elapsedSec: seconds - FIXED_TICK_SECONDS / 2 }).state;
+
+    expect(at(120).status).toBe('running');
+    expect(at(179).status).toBe('running');
+    const timedOut = at(180);
+    expect(timedOut.status).toBe('defeat');
+    expect(timedOut.units.some(({ team, alive }) => team === 'ally' && alive)).toBe(true);
+    expect(timedOut.units.some(({ team, alive }) => team === 'enemy' && alive)).toBe(true);
+  });
+
   it('builds every wave in a valid formation and limits conflicting boss roles', () => {
     const openingBossCounts = [2, 3, 2, 4, 4, 2, 5, 2, 4, 3, 5];
     for (const profileId of ['multiverse-teszt', 'viktor-demo']) {
