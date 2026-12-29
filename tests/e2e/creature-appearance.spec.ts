@@ -59,6 +59,7 @@ for (const kind of [
   test(`${kind} uses the correct artwork at ranks 1–10 across saved XP levels`, async ({
     page,
   }) => {
+    test.slow(); // This case opens the inspector ten times on both Playwright devices.
     const levels = [1, 50, 100];
     const ranks = Array.from({ length: MAX_MERGE_RANK }, (_, index) => ({
       id: `unit-${index + 1}`,
