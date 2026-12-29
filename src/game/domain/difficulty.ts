@@ -1,5 +1,5 @@
-import { enemyStats } from './enemies';
-import type { Difficulty, EnemyTypeId } from './types';
+import { ENEMY_DEFINITIONS, enemyStats } from './enemies';
+import { TOTAL_WAVES, type Difficulty, type EnemyTypeId } from './types';
 
 export interface DifficultyConfig {
   readonly enemyHpMultiplier: number;
@@ -45,6 +45,16 @@ export function defeatComfortCoins(difficulty: Difficulty): number {
   return DEFEAT_COMFORT_COINS[difficulty];
 }
 
+export function bossArmorBonus(typeId: EnemyTypeId, waveId = 0): number {
+  if (!ENEMY_DEFINITIONS[typeId].isBoss) return 0;
+  if (waveId === TOTAL_WAVES && typeId === 'mega-chaos-king') return 0.3;
+  if (waveId >= 90) return 0.2;
+  if (waveId >= 80) return 0.15;
+  if (waveId >= 70) return 0.1;
+  if (waveId >= 60) return 0.05;
+  return 0;
+}
+
 export function enemyStatsForDifficulty(
   typeId: EnemyTypeId,
   level: number,
@@ -57,5 +67,6 @@ export function enemyStatsForDifficulty(
     ...stats,
     maxHp: Math.max(1, Math.round(stats.maxHp * config.enemyHpMultiplier)),
     attack: Math.max(1, Math.round(stats.attack * config.enemyAttackMultiplier)),
+    armor: stats.armor + bossArmorBonus(typeId, waveId),
   };
 }

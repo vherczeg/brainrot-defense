@@ -164,3 +164,13 @@ A 3×-os tempó a csata sebességgombján, a szünetmenüben és a beállításo
 A 45. hullámtól felbukkanó Bomba Manó legyőzésekor a két mezőnyi körben álló védőket a saját támadásának 150%-ával sebzi az eddigi 120% helyett. Normálon a 45. hullám robbanása páncél előtt 52 helyett 65 sebzés. A lökéshullám jelöli a valódi hatósugarat, a szikrák és a füst mutatják a robbanás helyét, az érintett védők sebzésszámai narancsszínűek. Csökkentett mozgásnál a kör a helyén marad.
 
 A 45., 46., 73., 85. és 100. hullámban 200 páros csatapróba futott a régi és az új szorzóval, azonos seregekkel és magokkal, mind a négy nehézségen. Mindkét változat 173 győzelmet hozott ebben a mintában. A 45. hullám futó játékban asztalon és mobilon is lezárult, mindhárom robbanás megjelent.
+
+## A késői bossok páncélja
+
+A 60–69. hullám bossai +5, a 70–79. hullám bossai +10, a 80–89. hullám bossai +15, a 90–99. hullám bossai +20 százalékpontnyi páncélt kapnak. A Mega Káosz Király bónusza a 100. hullámon +30 százalékpont. A szabály a meglepetésbossokra és mindkét Káosz Ikerre is vonatkozik. A 92. hullámon megjelenő Üresség Szem páncélja 10%-ról 30%-ra, a Királyé 30%-ról 60%-ra nő. A Király dühfázisaiban ez 63%, majd 66%. A felkészülésnél minden érintett ellenfél neve alatt látszik a bónusz.
+
+A 60., 70., 80., 90., 92. és 100. hullámon mind a négy nehézségen hullámonként és módonként 20 azonos felállás és véletlenmag futott le a régi és az új páncéllal, összesen 480 páros csatapróba. Normálon a 92. és a 100. hullám egyaránt 19/20 helyett 18/20 tesztgyőzelmet hozott. A mindkét változatban megnyert küzdelmek átlagosan 12,7, illetve 17,9 másodperccel hosszabbodtak. A minta különböző méretű és erősségű tesztseregekből állt.
+
+A production buildben Chrome-ból, elkülönített tesztprofilokkal a 92. és a 100. hullám is győzelemmel zárult. Mindkét előnézetben helyes volt a páncélbónusz, és a 100. hullámon a kampányzárás 3×-os sebességen is működött. A 480 Vitest-teszt, az ESLint és a csomagolt eszközök ellenőrzése sikeres.
+
+A teljes asztali és mobilnézetes Playwright-futásban 142 eset átment, 21 eset kimaradt. A 92. hullám új tesztje az 5 másodperces várakozási időbe ütközött. A teszt hosszabb várakozási idejével a 92. és a 100. hullám célzott újrafuttatása is sikeres volt.

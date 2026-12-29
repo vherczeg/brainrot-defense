@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DIFFICULTY_CONFIG, difficultyConfig, enemyStatsForDifficulty } from '../../src/game/domain/difficulty';
-import { getWave } from '../../src/game/domain/waves';
+import { DIFFICULTY_CONFIG, DIFFICULTY_IDS, difficultyConfig, enemyStatsForDifficulty } from '../../src/game/domain/difficulty';
+import { enemyStats } from '../../src/game/domain/enemies';
+import { getWave, getWaveForProfile } from '../../src/game/domain/waves';
 import { createBattleState } from '../../src/game/simulation/battle';
 
 function enemyUnit(state: ReturnType<typeof createBattleState>, typeId: string) {
@@ -91,5 +92,44 @@ describe('difficulty configuration', () => {
     expect(hard.range).toBe(normal.range);
     expect(hard.moveSpeed).toBe(normal.moveSpeed);
     expect(hard.armor).toBe(normal.armor);
+  });
+});
+
+describe('late campaign boss armor', () => {
+  it('raises main and surprise boss armor at each inclusive threshold in all modes', () => {
+    const level = 13;
+    for (const [waveId, bonus] of [[59, 0], [60, 0.05], [69, 0.05], [70, 0.1],
+      [79, 0.1], [80, 0.15], [89, 0.15], [90, 0.2], [99, 0.2]] as const) {
+      for (const difficulty of DIFFICULTY_IDS) {
+        for (const typeId of ['chaos-twin-warrior', 'void-eye'] as const) {
+          expect(enemyStatsForDifficulty(typeId, level, difficulty, waveId).armor)
+            .toBeCloseTo(enemyStats(typeId, level).armor + bonus);
+        }
+        expect(enemyStatsForDifficulty('armored-slug', level, difficulty, waveId).armor)
+          .toBe(enemyStats('armored-slug', level).armor);
+      }
+    }
+  });
+
+  it('gives both twins the wave bonus on top of existing wave modifiers', () => {
+    const wave = getWave(70);
+    if (!wave) throw new Error('missing wave 70');
+    const battle = createBattleState([], { ...wave, modifier: 'thick-armor' });
+    expect(enemyUnit(battle, 'chaos-twin-warrior').armor).toBeCloseTo(0.4);
+    expect(enemyUnit(battle, 'chaos-twin-healer').armor).toBeCloseTo(0.35);
+  });
+
+  it('buffs the actual profile-specific Void Eye and gives the final king its own bonus', () => {
+    const surprise = getWaveForProfile('boss-armor-e2e-1', 92);
+    const finale = getWave(100);
+    if (!surprise || !finale) throw new Error('missing late boss waves');
+    expect(enemyUnit(createBattleState([], surprise), 'void-eye').armor).toBeCloseTo(0.3);
+
+    const battle = createBattleState([], finale);
+    const king = enemyUnit(battle, 'mega-chaos-king');
+    const legacyKing = enemyStats('mega-chaos-king', 13);
+    expect(king).toMatchObject({ maxHp: legacyKing.maxHp, attack: legacyKing.attack, armor: 0.6 });
+    expect(king.abilities.enrage?.steps.map(({ armorBonus }) => armorBonus)).toEqual([0.03, 0.06]);
+    expect(enemyUnit(battle, 'armored-slug').armor).toBe(enemyStats('armored-slug', 14).armor);
   });
 });
