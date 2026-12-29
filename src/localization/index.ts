@@ -32,7 +32,7 @@ export function formatNumber(value: number): string {
 
 export function formatSeconds(value: number): string {
   return new Intl.NumberFormat('hu-HU', {
-    minimumFractionDigits: 0,
+    minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   }).format(value);
 }
