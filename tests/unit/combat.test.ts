@@ -117,6 +117,25 @@ describe('damage and armor', () => {
     expect(new Set(damagedEnemies).size).toBe(2);
   });
 
+  it.each(['storm-crow', 'storm-garuda'] as const)(
+    '%s deals only one secondary hit per attack, even with multiple targets nearby',
+    (typeId) => {
+      const characters = [
+        unit('unit-1', 'armored-rhino', 3, 2, 3),
+        unit('unit-2', 'armored-rhino', 3, 1, 3),
+        unit('unit-3', 'armored-rhino', 3, 3, 3),
+      ];
+      const state = createBattleState(characters, waveWith([{ typeId, level: 1, col: 2, row: 2 }]));
+      const { events } = stepBattle(state);
+      expect(events.filter((event) => event.type === 'chain' && event.attackerId === 'enemy-99-1'))
+        .toHaveLength(1);
+      const allyHits = events.flatMap((event) =>
+        event.type === 'damage' && event.unitId.startsWith('unit-') ? [event.unitId] : [],
+      );
+      expect(allyHits).toEqual(['unit-1', 'unit-2']);
+    },
+  );
+
   it('does not let dead units attack again', () => {
     const characters = [unit('unit-1', 'laser-crocodile', 5, 2, 3)];
     const wave = waveWith([{ typeId: 'mini-brainrot', level: 1, col: 2, row: 2 }]);

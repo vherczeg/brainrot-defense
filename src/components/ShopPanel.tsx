@@ -4,7 +4,7 @@ import {
   CHARACTER_TYPE_IDS,
   characterStats,
 } from '../game/domain/characters';
-import { emptyAlliedCells } from '../game/domain/grid';
+import { EXPANSION_COLUMN_ORDER, emptyAlliedCells } from '../game/domain/grid';
 import { nextExpansionCost } from '../game/domain/expansion';
 import {
   UPGRADE_DEFINITIONS,
@@ -25,7 +25,7 @@ import { Icon } from './Icon';
 
 export function ShopPanel({ profile }: { profile: PlayerProfile }) {
   const controller = useGameController();
-  const hasSpace = emptyAlliedCells(profile.characters).length > 0;
+  const hasSpace = emptyAlliedCells(profile.characters, profile.expansionCells).length > 0;
 
   return (
     <section className="panel shop-panel">
@@ -77,7 +77,9 @@ export function ShopPanel({ profile }: { profile: PlayerProfile }) {
                 disabled={disabled}
                 title={reason}
                 aria-label={`${t('buy')} – ${definition.nameHu} – ${definition.cost} ${t('coins')}`}
-                onClick={() => controller.purchase(typeId)}
+                onClick={(event) => {
+                  if (event.detail <= 1) controller.purchase(typeId);
+                }}
                 data-testid={`shop-buy-${typeId}`}
               >
                 <Icon name="coin" size={18} />
@@ -131,7 +133,9 @@ export function ShopPanel({ profile }: { profile: PlayerProfile }) {
                         : t('upgradeBuy')
                   }
                   aria-label={`${t('upgradeBuy')} – ${definition.nameHu} – ${cost} ${t('coins')}`}
-                  onClick={() => controller.purchaseUpgrade(kind)}
+                  onClick={(event) => {
+                    if (event.detail <= 1) controller.purchaseUpgrade(kind);
+                  }}
                   data-testid={`upgrade-buy-${kind}`}
                 >
                   {maxed ? (
@@ -159,6 +163,7 @@ function ExpansionBlock({ profile }: { profile: PlayerProfile }) {
   const cost = nextExpansionCost(count);
   const maxed = cost === null;
   const tooExpensive = !maxed && profile.coins < (cost ?? 0);
+  const nextColumn = EXPANSION_COLUMN_ORDER[count];
   return (
     <div className="upgrades-block expansion-block" data-testid="expansion-block">
       <div className="panel-heading">
@@ -177,7 +182,11 @@ function ExpansionBlock({ profile }: { profile: PlayerProfile }) {
       </p>
       <article className="upgrade-card">
         <div className="upgrade-card__body">
-          <h3 className="upgrade-card__name">{t('expansionBuy')}</h3>
+          <h3 className="upgrade-card__name">
+            {nextColumn === undefined
+              ? t('expansionBuy')
+              : t('expansionNextCell', { cell: `${String.fromCharCode(65 + nextColumn)}6` })}
+          </h3>
           <p className="upgrade-card__description">
             {maxed
               ? t('errorMaxExpansion')
@@ -191,7 +200,9 @@ function ExpansionBlock({ profile }: { profile: PlayerProfile }) {
           title={
             maxed ? t('errorMaxExpansion') : tooExpensive ? t('notEnoughCoins') : t('expansionBuy')
           }
-          onClick={() => controller.purchaseExpansion()}
+          onClick={(event) => {
+            if (event.detail <= 1) controller.purchaseExpansion();
+          }}
           data-testid="expansion-buy"
         >
           {maxed ? (

@@ -9,22 +9,24 @@ import {
   resolveBattleRewards,
   resolveDefeatRewards,
   sellCharacter,
+  swapCharacters,
   undoMerge,
   updateSettings,
   type BattleLevelUp,
   type MergeUndo,
 } from '../game/commands/profileCommands';
-import { CHARACTER_DEFINITIONS, sellRefund } from '../game/domain/characters';
+import { canMergeCharacters, CHARACTER_DEFINITIONS, sellRefund } from '../game/domain/characters';
 import { characterLevelFromXp, MAX_CHARACTER_XP } from '../game/domain/progression';
 import {
+  characterAt,
   emptyAlliedCells,
   playableAlliedCellCount,
   unlockedExpansionColumns,
 } from '../game/domain/grid';
-import { createInitialProfile, DEFAULT_PROFILE_NAME } from '../game/domain/state';
+import { createInitialProfile, DEFAULT_PROFILE_NAME, DEFAULT_SOUND_VOLUME } from '../game/domain/state';
+import { ENEMY_DEFINITIONS } from '../game/domain/enemies';
 import {
   MAX_DEFEAT_XP_REWARDS,
-  MAX_MERGE_RANK,
   MAX_PROFILES,
   TOTAL_WAVES,
   type BattleSpeed,
@@ -42,7 +44,8 @@ import {
 } from '../game/domain/types';
 import { resolveWave } from '../game/domain/mirrorInvasion';
 import { createBattleState } from '../game/simulation/battle';
-import { BattleSession } from '../game/simulation/battleSession';
+import { campaignBattleSeed } from '../game/simulation/battleSeed';
+import { BattleSession, type BattleRenderFrame } from '../game/simulation/battleSession';
 import type { BattleEvent, BattleState } from '../game/simulation/types';
 import { t, type TranslationKey, type TranslationVars } from '../localization';
 import { parseProfileFromImport, serializeEnvelope } from '../persistence/import-export/saveCodec';
@@ -78,6 +81,7 @@ export interface BattleHudView {
   readonly status: 'running' | 'victory' | 'defeat';
   readonly paused: boolean;
   readonly speed: BattleSpeed;
+  readonly guardianUsed: boolean;
 }
 
 export interface BattleResultView {
@@ -176,15 +180,6 @@ function makeProfileId(now: number): string {
   return `profile-${now}-${Math.floor(Math.random() * 1_000_000)}`;
 }
 
-function hashSeed(input: string): number {
-  let hash = 2166136261;
-  for (let index = 0; index < input.length; index += 1) {
-    hash ^= input.charCodeAt(index);
-    hash = Math.imul(hash, 16777619) >>> 0;
-  }
-  return hash >>> 0;
-}
-
 function errorKey(code: CommandErrorCode): TranslationKey {
   const map: Record<CommandErrorCode, TranslationKey> = {
     'not-found': 'errorNotFound',
@@ -229,6 +224,7 @@ function buildHud(state: BattleState, session: BattleSession): BattleHudView {
     status: state.status,
     paused: session.isPaused(),
     speed: session.getSpeed(),
+    guardianUsed: state.guardianExpiresAt !== undefined,
   };
 }
 
@@ -793,20 +789,13 @@ export class GameController {
 
   handleCellTap(col: number, row: number): void {
     if (this.phase !== 'preparation' || !this.profile) return;
-    const occupant =
-      this.profile.characters.find((character) => character.col === col && character.row === row) ??
-      null;
+    const occupant = characterAt(this.profile.characters, col, row);
     if (occupant) {
       if (this.selectedId && this.selectedId !== occupant.id) {
         const selected = this.profile.characters.find(
           (character) => character.id === this.selectedId,
         );
-        if (
-          selected &&
-          selected.typeId === occupant.typeId &&
-          selected.mergeRank === occupant.mergeRank &&
-          selected.mergeRank < MAX_MERGE_RANK
-        ) {
+        if (selected && canMergeCharacters(selected, occupant)) {
           this.performMerge(selected.id, occupant.id);
           return;
         }
@@ -820,26 +809,31 @@ export class GameController {
 
   dragUnitToCell(characterId: string, col: number, row: number): void {
     if (this.phase !== 'preparation' || !this.profile) return;
-    const target =
-      this.profile.characters.find((character) => character.col === col && character.row === row) ??
-      null;
-    if (target) {
-      if (target.id === characterId) {
-        this.selectCharacter(characterId);
-        return;
-      }
-      const source = this.profile.characters.find((character) => character.id === characterId);
-      if (
-        source &&
-        source.typeId === target.typeId &&
-        source.mergeRank === target.mergeRank &&
-        source.mergeRank < MAX_MERGE_RANK
-      ) {
-        this.performMerge(characterId, target.id);
-      }
+    const target = characterAt(this.profile.characters, col, row);
+    if (!target) {
+      this.performMove(characterId, col, row);
       return;
     }
-    this.performMove(characterId, col, row);
+    if (target.id === characterId) {
+      this.selectCharacter(characterId);
+      return;
+    }
+    const source = this.profile.characters.find((character) => character.id === characterId);
+    if (!source) return;
+    if (canMergeCharacters(source, target)) {
+      this.performMerge(source.id, target.id);
+      return;
+    }
+    const outcome = swapCharacters(this.profile, source.id, target.id, this.now());
+    if (!outcome.ok) {
+      this.showToastKey(errorKey(outcome.error), {}, 'error');
+      this.sound.play('error');
+      return;
+    }
+    this.pushVisualEvent('move', source.col, source.row);
+    this.pushVisualEvent('move', target.col, target.row);
+    this.sound.play('click');
+    this.commitProfile(outcome.value);
   }
 
   private performMerge(sourceId: string, targetId: string): void {
@@ -1094,9 +1088,7 @@ export class GameController {
     }
     this.battleAttempt += 1;
     this.undoStack = [];
-    const seed = hashSeed(
-      `${this.profile.profileId}:${wave.id}:${this.battleAttempt}:${this.profile.coins}`,
-    );
+    const seed = campaignBattleSeed(this.profile, wave.id, this.battleAttempt);
     const state = createBattleState(
       this.profile.characters,
       wave,
@@ -1115,9 +1107,18 @@ export class GameController {
     this.battleWaveId = wave.id;
     this.lastFrameTime = 0;
     this.battleHud = buildHud(state, this.session);
-    this.sound.play('click');
+    this.sound.play(
+      wave.enemies.some((enemy) => ENEMY_DEFINITIONS[enemy.typeId].isBoss) ? 'boss' : 'click',
+    );
     this.emit();
     this.startBattleLoop();
+  }
+
+  useGuardianWard(): void {
+    if (this.phase !== 'battle' || !this.session?.useGuardianWard()) return;
+    this.battleHud = buildHud(this.session.getState(), this.session);
+    this.sound.play('merge');
+    this.emit();
   }
 
   private startBattleLoop(): void {
@@ -1442,11 +1443,8 @@ export class GameController {
     this.profile = profile;
     this.profiles = this.upsertSummary(profile);
     this.prepVersion += 1;
+    this.saveStatus = this.storageAvailable ? 'saving' : 'unavailable';
     this.emit();
-    if (!options.silent) {
-      this.saveStatus = this.storageAvailable ? 'saving' : 'unavailable';
-      this.emit();
-    }
     this.persist(profile, options.silent ?? false);
   }
 
@@ -1462,7 +1460,7 @@ export class GameController {
       this.writes.getEpoch(profile.profileId),
       () => repo.saveProfile(profile),
       (saved) => {
-        if (this.profile?.profileId !== profile.profileId) return;
+        if (this.profile !== profile) return;
         if (saved.ok) {
           this.saveStatus = 'saved';
           this.emit();
@@ -1602,13 +1600,7 @@ export class GameController {
       : [];
     const mergeTargets = selected
       ? this.profile.characters
-          .filter(
-            (character) =>
-              character.id !== selected.id &&
-              character.typeId === selected.typeId &&
-              character.mergeRank === selected.mergeRank &&
-              character.mergeRank < MAX_MERGE_RANK,
-          )
+          .filter((character) => canMergeCharacters(selected, character))
           .map((character) => ({
             col: character.col,
             row: character.row,
@@ -1633,6 +1625,10 @@ export class GameController {
     return this.session?.getState() ?? null;
   }
 
+  getBattleRenderFrame(): BattleRenderFrame | null {
+    return this.session?.getRenderFrame() ?? null;
+  }
+
   drainBattleEvents(): readonly BattleEvent[] {
     return this.session?.drainEvents() ?? [];
   }
@@ -1649,6 +1645,7 @@ export class GameController {
   private syncSound(profile?: PlayerProfile): void {
     const enabled = profile ? profile.settings.soundEnabled : true;
     this.sound.setEnabled(enabled);
+    this.sound.setVolume(profile?.settings.soundVolume ?? DEFAULT_SOUND_VOLUME);
   }
 
   private showToastKey(

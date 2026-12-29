@@ -1,4 +1,4 @@
-# Brainrot Defense: Káosz Invázió
+# Brainrot Defense: Káosz Invázió – Definitive Edition
 
 Egy színes, magyar nyelvű **merge-védekező játék** böngészőre, gyerekeknek (kb. 6–10 éves) és
 stratégiát kedvelő felnőtteknek. Vásárolj fantáziaharcosokat, húzd őket a csatatérre, egyesítsd
@@ -17,7 +17,7 @@ az azonosakat, majd indíts automatikus csatát a betolakodó szörnyek ellen.
   előre jelzett módosítók a hullámelőnézeten.
 - Négy harcos: **Lézer Krokodil** (távsebző), **Villám Skorpió** (láncvillám), **Páncél Rinó**
   (tank, területsebzés), **Fagy Bagoly** (lassító, fázistörő).
-- Tizennégy új szörnytípus: méreg, tüskék, gyógyítás, pajzsaura, szellem mód, idézés,
+- Huszonkilenc ellenféltípus: méreg, tüskék, gyógyítás, pajzsaura, szellem mód, idézés,
   robbanás, bénítás és dühroham.
 - Kétdimenziós fejlődés: **evolúciós rang 1–10** egyesítésből és **karakterszint 1–100**
   tapasztalati pontból; plusz a maradandó **seregfejlesztések** (támadás/életerő, 25 szintig)
@@ -25,12 +25,14 @@ az azonosakat, majd indíts automatikus csatát a betolakodó szörnyek ellen.
 - **Négy nehézségi szint** (Könnyű / Normál / Nehéz / Végtelen), profilanként mentve;
   vereségért 70/50/30/20 vigaszdíj jár, így nincs gazdasági zsákutca.
 - Harcos eladása megerősítéssel, rangalapú visszatérítéssel; teljes pályán is felszabadítható hely.
-- Az automata balanszot **880 szimulált végigjátszás** igazolja (11 stratégia × 4 nehézség × 20 seed):
-  Normál módban a 11-ből 10 stratégia végigjátssza mind a 100 hullámot.
+- Öt festett aréna, 2.5D miniatűrök és anatómia szerinti karakteranimáció.
+- **Őrzőpajzs** csatánként egyszer. Négy másodpercre minden élő védő pajzsot kap.
+- **Tükörinvázió**. Hat új védőmező vásárolható, plusz ellenségekkel az érintett hullámokon.
+- Profilszintű hangerő és némítás, valamint csökkentett mozgás.
 - Egérrel, érintéssel és billentyűzettel is játszható.
 - A játéklogika teljesen független a Phaser rendereléstől és a React UI-tól.
 
-## Képernyőképek
+## Korábbi képernyőképek
 
 | Főmenü                               | Felkészülés                                      |
 | ------------------------------------ | ------------------------------------------------ |
@@ -64,18 +66,21 @@ Mobilnézet: [docs/screenshots/mobile.png](docs/screenshots/mobile.png)
     egészülnek ki a 100 hullámos kampányra.
 
 A részletes szabályokat lásd: [docs/GAMEPLAY_RULES.md](docs/GAMEPLAY_RULES.md).
-Az automata balanszmérés eredményei: [docs/BALANCE_100.md](docs/BALANCE_100.md).
+A Definitive Edition aktuális mérései és fejlesztési döntései a [haladásfájlban](docs/DEFINITIVE_EDITION_PROGRESS.md) olvashatók.
 
 ## Fejlesztői gyorsindítás
 
 Követelmények: **Node.js 24** (Vite 7 miatt minimum 20.19), npm.
 
-```bash
-npm install
-npm run dev
+```powershell
+npm.cmd ci
+npm.cmd run dev
 ```
 
 A fejlesztői szerver alapértelmezésben a `http://localhost:5173` címen fut.
+Az offline használat ellenőrzéséhez futtasd a `npm.cmd run build`, majd a `npm.cmd run preview`
+parancsot, és nyisd meg a `http://localhost:4173` címet. A böngésző az első betöltéskor eltárolja
+a teljes játékot.
 
 ### Parancsok
 
@@ -93,7 +98,7 @@ A fejlesztői szerver alapértelmezésben a `http://localhost:5173` címen fut.
 | `npm run format`       | Prettier formázás                                 |
 | `npm run format:check` | Prettier ellenőrzés                               |
 | `npm run simulate`     | 11 stratégiás, 100 hullámos kampányszimuláció     |
-| `npm run balance`      | Automata balanszmérés (alapból 880 végigjátszás)  |
+| `npm run balance`      | Kampánypróbák. A mód és a mintaméret környezeti változóval állítható. |
 
 Az E2E tesztek először produkciós buildet készítenek, majd a `vite preview` szervert használják.
 Playwright böngésző telepítése szükség esetén:
@@ -101,6 +106,8 @@ Playwright böngésző telepítése szükség esetén:
 ```bash
 npx playwright install chromium
 ```
+
+Telepített Chrome használatakor PowerShellben beállítható a `$env:PLAYWRIGHT_CHROME = '1'`.
 
 ## Architektúra
 

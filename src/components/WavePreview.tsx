@@ -3,7 +3,8 @@ import { ENEMY_DEFINITIONS } from '../game/domain/enemies';
 import { waveModifierConfig } from '../game/domain/modifiers';
 import { isSurpriseBossWaveFor } from '../game/domain/surpriseBosses';
 import type { PlayerProfile } from '../game/domain/types';
-import { resolveWave } from '../game/domain/mirrorInvasion';
+import { applyMirrorInvasion } from '../game/domain/mirrorInvasion';
+import { getWaveForProfile, waveReplayRewardCoins, waveRewardCoins } from '../game/domain/waves';
 import { formatNumber, t } from '../localization';
 import { CreatureAvatar } from './CreatureAvatar';
 import { Icon } from './Icon';
@@ -15,8 +16,13 @@ interface EnemyStack {
 }
 
 export function WavePreview({ profile }: { profile: PlayerProfile }) {
-  const wave = resolveWave(profile, profile.currentWave);
-  if (!wave) return null;
+  const encounter = getWaveForProfile(profile.profileId, profile.currentWave);
+  if (!encounter) return null;
+  const wave = applyMirrorInvasion(encounter, profile.expansionCells);
+  const reinforcements = wave.enemies.length - encounter.enemies.length;
+  const reward = profile.completedWaves.includes(wave.id)
+    ? waveReplayRewardCoins(wave)
+    : waveRewardCoins(wave);
 
   const chapter = chapterOfWave(wave.id);
   const modifier = waveModifierConfig(wave.modifier);
@@ -59,6 +65,14 @@ export function WavePreview({ profile }: { profile: PlayerProfile }) {
           <strong>{modifier.nameHu}:</strong> {modifier.descriptionHu}
         </p>
       ) : null}
+      {reinforcements > 0 || (surpriseBoss && profile.expansionCells > 0) ? (
+        <p className="expansion-mirror">
+          <Icon name="skull" size={14} />
+          {reinforcements > 0
+            ? t('mirrorReinforcements', { count: reinforcements })
+            : t('mirrorSoloBoss')}
+        </p>
+      ) : null}
       <div className="enemy-stack-list" aria-label={t('wavePreviewTitle')}>
         {[...stacks.values()].map((stack) => {
           const definition = ENEMY_DEFINITIONS[stack.typeId];
@@ -84,7 +98,7 @@ export function WavePreview({ profile }: { profile: PlayerProfile }) {
       <div className="wave-preview__footer">
         <span>
           <Icon name="coin" size={16} />
-          {t('resultReward')}: {formatNumber(wave.rewardCoins)}
+          {t('resultReward')}: {formatNumber(reward)}
         </span>
         <span className="wave-preview__hint">{t('wavePreviewHint')}</span>
       </div>

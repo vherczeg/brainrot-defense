@@ -98,7 +98,7 @@ test('defeats the Green Venom Falcon on wave 20 and opens wave 21 of the 100-wav
   await expect(page.getByTestId('result-title')).toContainText('20. hullám teljesítve!');
   await expect(page.getByTestId('result-overlay')).toContainText('+1200');
   await expect(page.getByTestId('result-first-bonus')).toContainText('+780');
-  await board.screenshot({ path: '/tmp/opencode/boss20_0.png' });
+  await board.screenshot({ path: testInfo.outputPath('boss20.png') });
 
   await page.getByTestId('result-next').click();
   await expect(page.getByTestId('battle-button')).toBeVisible();

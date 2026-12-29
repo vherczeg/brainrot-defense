@@ -99,7 +99,21 @@ test('shows the chapter and modifier on the wave preview', async ({ page }, test
   await expect(page.getByTestId('wave-modifier')).toBeVisible();
 });
 
-test('announces a deterministic surprise boss on its wave', async ({ page }, testInfo) => {
+test('previews the new right-flank pressure on Normal wave 12', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Desktop wave preview verification');
+  await importProfile(page, armyProfile({
+    profileId: 'normal-audit-1',
+    currentWave: 12,
+    unlockedWave: 12,
+    completedWaves: Array.from({ length: 11 }, (_, index) => index + 1),
+  }));
+  const preview = page.locator('.wave-preview');
+  await expect(preview).toContainText('Védd az F oszlopot');
+  await expect(preview).toContainText('Méreg Darázs');
+  await expect(preview.getByTestId('wave-modifier')).toContainText('Sebes szél');
+});
+
+test('announces a surprise boss and pays the reward shown in the preview', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'Desktop surprise boss verification');
   // Profile 'surprise-e2e' deterministically gets a surprise boss on wave 16.
   await importProfile(
@@ -114,6 +128,10 @@ test('announces a deterministic surprise boss on its wave', async ({ page }, tes
 
   await expect(page.locator('.wave-preview .boss-chip')).toContainText('MEGLEPETÉS');
   await expect(page.locator('.wave-preview')).toContainText('Rém Álomlepke');
+  await expect(page.locator('.wave-preview__footer')).toContainText(/1\s?013/);
+  await page.getByTestId('battle-button').click();
+  await expect(page.getByTestId('result-title')).toContainText('16. hullám teljesítve!');
+  await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', '1001012');
 });
 
 test('defeats the wave 100 Mega Chaos King and finishes the campaign', async ({

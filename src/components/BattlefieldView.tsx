@@ -2,13 +2,26 @@ import Phaser from 'phaser';
 import { useEffect, useRef } from 'react';
 import type { GameController } from '../app/controller';
 import { BattleScene, SCENE_HEIGHT, SCENE_WIDTH } from '../game/rendering/scenes/BattleScene';
+import { t } from '../localization';
 
-export function BattlefieldView({ controller }: { controller: GameController }) {
+export function BattlefieldView({
+  controller,
+  ready,
+  onReady,
+}: {
+  controller: GameController;
+  ready: boolean;
+  onReady: () => void;
+}) {
   const parentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const parent = parentRef.current;
     if (!parent) return;
+    let active = true;
+    const scene = new BattleScene(controller, () => {
+      if (active) onReady();
+    });
     const game = new Phaser.Game({
       type: Phaser.AUTO,
       parent,
@@ -20,7 +33,7 @@ export function BattlefieldView({ controller }: { controller: GameController }) 
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH,
       },
-      scene: [new BattleScene(controller)],
+      scene: [scene],
       audio: { noAudio: true },
       render: {
         antialias: true,
@@ -33,13 +46,19 @@ export function BattlefieldView({ controller }: { controller: GameController }) 
       },
     });
     return () => {
+      active = false;
       game.destroy(true);
     };
-  }, [controller]);
+  }, [controller, onReady]);
 
   return (
-    <div className="battlefield" data-testid="battlefield">
+    <div className="battlefield" data-testid="battlefield" data-ready={ready} aria-busy={!ready}>
       <div ref={parentRef} className="battlefield__canvas" />
+      {ready ? null : (
+        <p className="battlefield__loading" role="status">
+          {t('arenaLoading')}
+        </p>
+      )}
     </div>
   );
 }

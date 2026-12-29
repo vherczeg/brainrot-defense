@@ -63,9 +63,10 @@ test('selects Hard in preparation, persists it after reload, and locks it during
   await page.getByTestId('difficulty-hard').click();
   await expect(page.getByTestId('difficulty-hard')).toHaveAttribute('aria-pressed', 'true');
   await expect(selector).toContainText(
-    'Nehéz mód: az ellenfeleknek +40% életereje és +20% támadóereje van.',
+    'A bónusz a 40. hullámig fokozatosan eléri a +40% életerőt és +20% támadóerőt.',
   );
 
+  await expect(page.getByTestId('save-status')).toContainText('Elmentve');
   await page.reload();
   await page.getByTestId('menu-continue').click();
   const tutorial = page.getByTestId('tutorial-dismiss');

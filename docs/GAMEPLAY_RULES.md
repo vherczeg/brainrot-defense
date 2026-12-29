@@ -16,7 +16,8 @@ Coordinates in code are 0-based (`col`, `row`). Hungarian UI labels are 1-based.
 - Preparation has no timer and no forced battle.
 - The player may buy, move, merge, inspect, pause, and change settings indefinitely.
 - The player may tap-to-select and tap an empty allied cell to move, or drag a unit.
-- Invalid moves (enemy area, occupied non-merge target, out of bounds) cause no state change.
+- A drag onto an allied unit swaps their positions if the pair cannot merge. Compatible pairs merge.
+- Drops in the enemy area, on a locked expansion cell, or outside the board leave the formation unchanged.
 - Enemy wave composition is previewed before the battle.
 
 ## Two progression dimensions
@@ -347,6 +348,10 @@ existing `upgrades` save field (validated, backward compatible).
 
 Victory gold and XP are identical in every mode. The mode is stored in `settings.difficulty`
 and persists per profile. Old saves with normal/hard load unchanged.
+
+On waves 1–10, Nehéz applies 72% of its listed bonus above Normal and Végtelen applies 64%.
+The bonus increases each wave from 11 until it reaches the listed multiplier at wave 40.
+Summoned units use the difficulty multiplier of the current wave.
 
 ### Wave-100 finale
 

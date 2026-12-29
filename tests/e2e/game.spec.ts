@@ -2,6 +2,38 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { coins, openAccessiblePlacement, startGame, unitCount } from './helpers';
 
+test('a double click on a unit buys one unit at its displayed price', async ({ page }) => {
+  await startGame(page);
+  await page.getByTestId('shop-buy-laser-crocodile').dblclick();
+  await expect.poll(() => coins(page)).toBe(250);
+  await expect.poll(() => unitCount(page)).toBe(4);
+});
+
+test('remembers the volume independently of muting', async ({ page }) => {
+  await startGame(page);
+  await page.getByTestId('open-settings').click();
+  const volume = page.getByTestId('sound-volume');
+  await volume.fill('35');
+  const mute = page.getByTestId('sound-toggle');
+  await mute.click();
+  await expect(mute).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('save-status')).toContainText('Elmentve');
+  await startGame(page);
+  await page.getByTestId('open-settings').click();
+  await expect(volume).toHaveValue('35');
+  await expect(mute).toHaveAttribute('aria-checked', 'false');
+});
+
+test('the guardian ward can be used once per battle', async ({ page }) => {
+  await startGame(page);
+  await page.getByTestId('battle-button').click();
+  const ward = page.getByTestId('guardian-ward');
+  await ward.click();
+  await expect(ward).toBeDisabled();
+  await expect(ward).toHaveText('Pajzs felhasználva');
+});
+
 test('loads the menu and starts a playable preparation screen', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -87,19 +119,6 @@ test('fights a real battle, rewards the player, and persists progress after relo
   await startGame(page);
 
   await page.getByTestId('battle-button').click();
-  await expect(page.getByTestId('battle-hud')).toBeVisible();
-  await expect(page.getByTestId('allies-alive')).toHaveText('3');
-
-  await page.getByTestId('battle-pause').click();
-  await expect(page.getByTestId('pause-modal')).toBeVisible();
-  await page
-    .getByTestId('pause-modal')
-    .getByRole('button', { name: 'Folytatás', exact: true })
-    .click();
-  await expect(page.getByTestId('pause-modal')).toHaveCount(0);
-
-  await page.getByTestId('battle-speed').click();
-  await expect(page.getByTestId('battle-speed')).toContainText('2×');
 
   await expect(page.getByTestId('result-overlay')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('result-title')).toContainText('teljesítve');
@@ -127,19 +146,28 @@ test('fights a real battle, rewards the player, and persists progress after relo
 });
 
 test('can pause, resume, and toggle battle speed without breaking the battle', async ({ page }) => {
+  await page.clock.install();
   await startGame(page);
-  await page.getByTestId('battle-button').click();
+  await expect(page.getByTestId('battle-button')).toBeEnabled();
+  // Hold the simulation while exercising controls which disappear when a fast battle ends.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  await page.getByTestId('battle-button').dispatchEvent('click');
   await expect(page.getByTestId('battle-hud')).toBeVisible();
+  await expect(page.getByTestId('allies-alive')).toHaveText('3');
 
-  await page.getByTestId('battle-pause').click();
+  await page.getByTestId('battle-pause').dispatchEvent('click');
   await expect(page.getByTestId('pause-modal')).toBeVisible();
   await page
     .getByTestId('pause-modal')
     .getByRole('button', { name: 'Folytatás', exact: true })
-    .click();
+    .dispatchEvent('click');
   await expect(page.getByTestId('pause-modal')).toHaveCount(0);
-  await expect(page.getByTestId('battle-hud')).toBeVisible();
+  const speed = page.getByTestId('battle-speed');
+  await expect(speed).toContainText('1×');
+  await speed.dispatchEvent('click');
+  await expect(speed).toContainText('2×');
 
+  await page.clock.resume();
   await expect(page.getByTestId('result-overlay')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('result-title')).toContainText('teljesítve');
 });
@@ -238,7 +266,7 @@ test('can merge two characters with a canvas drag gesture', async ({ page }, tes
   await expect(page.getByTestId('unit-inspector')).toContainText('2. rang');
 });
 
-test('shows the rewarded defeat screen and allows a free retry', async ({ page }) => {
+test('shows the rewarded defeat screen and allows a free retry', async ({ page }, testInfo) => {
   await startGame(page);
   await page.getByTestId('game-menu').click();
   await page.getByTestId('menu-save').click();
@@ -294,7 +322,7 @@ test('shows the rewarded defeat screen and allows a free retry', async ({ page }
     'XP-jutalmazott vereségek: 1/3',
   );
   await page.screenshot({
-    path: 'docs/qa/m3.7/defeat-reward.png',
+    path: testInfo.outputPath('defeat-reward.png'),
     fullPage: true,
   });
   await page.getByTestId('result-retry').click();

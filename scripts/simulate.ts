@@ -1,5 +1,5 @@
-import { writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { characterStats } from '../src/game/domain/characters';
 import {
   MAX_CHARACTER_LEVEL,
@@ -12,7 +12,7 @@ import { LAST_WAVE_ID } from '../src/game/domain/waves';
 import { runCampaign, type SimulationReport, type Strategy } from './campaignSim';
 
 const BALANCE_DEFEAT_WARNING_THRESHOLD = 40;
-const REPORT_PATH = resolve(process.cwd(), 'docs/qa/simulate-report.json');
+const REPORT_PATH = resolve(process.env.SIMULATE_REPORT ?? 'docs/qa/simulate-report.json');
 
 interface BoundaryReport {
   readonly maxRank: number;
@@ -243,6 +243,7 @@ const json = {
 };
 console.log(`SIMULATION_JSON ${JSON.stringify(json)}`);
 try {
+  mkdirSync(dirname(REPORT_PATH), { recursive: true });
   writeFileSync(REPORT_PATH, `${JSON.stringify(json, null, 2)}\n`);
   console.log(`Riport elmentve: ${REPORT_PATH}`);
 } catch (error) {

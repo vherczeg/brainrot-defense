@@ -1,11 +1,39 @@
-import { writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import type { Difficulty } from '../src/game/domain/types';
-import { runCampaign, type SimulationReport, type Strategy } from './campaignSim';
+import { runCampaign, type SimulationReport, type Strategy, type WaveReport } from './campaignSim';
 
-const REPORT_PATH = resolve(process.cwd(), 'docs/qa/balance-report.json');
+const REPORT_PATH = resolve(process.env.BALANCE_REPORT ?? 'test-results/balance-report.json');
 
 const STRATEGIES: readonly Strategy[] = [
+  {
+    name: 'early-merge',
+    buy: 'mixed',
+    merge: 'aggressive',
+    start: 'new',
+    reserveCoins: 0,
+  },
+  {
+    name: 'mirror-two',
+    buy: 'mixed',
+    merge: 'late',
+    start: 'new',
+    reserveCoins: 1000,
+    minArmy: 8,
+    upgradeReserveFactor: 3,
+    expansion: { firstWave: 35, target: 2 },
+  },
+  {
+    name: 'mirror-six',
+    buy: 'crocodile',
+    merge: 'late',
+    start: 'new',
+    reserveCoins: 1000,
+    minArmy: 10,
+    upgradeReserveFactor: 6,
+    expansion: { firstWave: 30, target: 6 },
+    replayFarm: { waveId: 90, times: 120 },
+  },
   {
     name: 'beginner-wide',
     buy: 'mixed',
@@ -99,11 +127,14 @@ const STRATEGIES: readonly Strategy[] = [
     upgradeReserveFactor: 2,
   },
   {
-    name: 'max-rank-boundary',
-    buy: 'mixed',
-    merge: 'board-fill',
-    start: 'max-rank',
+    name: 'mixed-guardians',
+    buy: 'roles',
+    merge: 'late',
+    start: 'new',
     reserveCoins: 0,
+    minArmy: 7,
+    upgradeReserveFactor: 2,
+    useWard: true,
   },
 ];
 
@@ -122,10 +153,16 @@ function parseArgs(): { seedsPerStrategy: number; runs: readonly DifficultyRun[]
   };
 }
 
+function median(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const lower = sorted[Math.floor((sorted.length - 1) / 2)]!;
+  const upper = sorted[Math.floor(sorted.length / 2)]!;
+  return Number(((lower + upper) / 2).toFixed(2));
+}
+
 function analyze(reports: readonly SimulationReport[]) {
-  const perWaveDefeats = new Map<number, number[]>();
-  const perWaveAttempts = new Map<number, number[]>();
-  const perWaveBlocked = new Map<number, number>();
+  const perWave = new Map<number, WaveReport[]>();
   const surpriseWaves = new Map<number, number>();
   const completions: string[] = [];
   const blockedRuns: { name: string; difficulty: Difficulty; wave: number; defeats: number }[] = [];
@@ -142,36 +179,32 @@ function analyze(reports: readonly SimulationReport[]) {
       });
     }
     for (const wave of report.waves) {
-      const defeats = perWaveDefeats.get(wave.waveId) ?? [];
-      defeats.push(wave.defeats);
-      perWaveDefeats.set(wave.waveId, defeats);
-      const attempts = perWaveAttempts.get(wave.waveId) ?? [];
-      attempts.push(wave.attempts);
-      perWaveAttempts.set(wave.waveId, attempts);
-      if (wave.defeats >= 20) {
-        perWaveBlocked.set(wave.waveId, (perWaveBlocked.get(wave.waveId) ?? 0) + 1);
-      }
+      const attempts = perWave.get(wave.waveId) ?? [];
+      attempts.push(wave);
+      perWave.set(wave.waveId, attempts);
     }
     for (const waveId of report.surpriseBossWaves) {
       surpriseWaves.set(waveId, (surpriseWaves.get(waveId) ?? 0) + 1);
     }
   }
 
-  const waveStats = [...perWaveDefeats.entries()]
-    .map(([waveId, defeats]) => {
-      const attempts = perWaveAttempts.get(waveId) ?? [];
-      const total = defeats.length;
-      const avg = defeats.reduce((sum, value) => sum + value, 0) / Math.max(1, total);
-      const max = Math.max(...defeats, 0);
-      const attemptsAvg =
-        attempts.reduce((sum, value) => sum + value, 0) / Math.max(1, attempts.length);
+  const waveStats = [...perWave.entries()]
+    .map(([waveId, fights]) => {
+      const victories = fights.filter(({ attempts, defeats }) => attempts > defeats);
+      const total = fights.length;
+      const avg = fights.reduce((sum, fight) => sum + fight.defeats, 0) / total;
+      const attemptsAvg = fights.reduce((sum, fight) => sum + fight.attempts, 0) / total;
       return {
         waveId,
         samples: total,
+        victories: victories.length,
+        firstTryWins: victories.filter((fight) => fight.attempts === 1).length,
+        medianVictoryHpPct: median(victories.map((fight) => fight.remainingHpPct * 100)),
+        medianVictorySeconds: median(victories.map((fight) => fight.durationSec)),
         avgDefeats: Number(avg.toFixed(2)),
-        maxDefeats: max,
+        maxDefeats: Math.max(...fights.map((fight) => fight.defeats)),
         avgAttempts: Number(attemptsAvg.toFixed(2)),
-        heavyLosses: perWaveBlocked.get(waveId) ?? 0,
+        heavyLosses: fights.filter((fight) => fight.defeats >= 20).length,
       };
     })
     .sort((a, b) => a.waveId - b.waveId);
@@ -190,6 +223,18 @@ function analyze(reports: readonly SimulationReport[]) {
     completedRuns: completions.length,
     blockedRuns,
     totalDefeats,
+    runs: reports.map((report) => ({
+      strategy: report.name,
+      profileId: report.profileId,
+      difficulty: report.difficulty,
+      finalWave: report.finalWave,
+      blockedWave: report.blockedWave,
+      defeats: report.defeats,
+      coins: report.coins,
+      earned: report.earned,
+      spent: report.spent,
+      expansionCells: report.expansionCells,
+    })),
     difficultyGroups: [...difficultyGroups.entries()].map(([difficulty, group]) => ({
       difficulty,
       ...group,
@@ -251,6 +296,7 @@ async function main(): Promise<void> {
     }
   }
 
+  mkdirSync(dirname(REPORT_PATH), { recursive: true });
   writeFileSync(REPORT_PATH, `${JSON.stringify(analysis, null, 2)}\n`);
   console.log(`\nRiport: ${REPORT_PATH}`);
 }

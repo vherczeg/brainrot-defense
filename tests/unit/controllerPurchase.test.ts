@@ -54,6 +54,7 @@ describe('controller purchasing transaction safety', () => {
     expect(repository.lastSaved?.coins).toBe(100);
   });
 
+
   it('rejects a purchase on a full board without deducting currency', async () => {
     const initial = profileWith(fullArmy(), { profileId: 'buy-full', coins: 1000 });
     const controller = makeController(new FakeRepository([initial], initial.profileId));

@@ -77,6 +77,7 @@ export interface GridPosition {
 
 export interface GameSettings {
   readonly soundEnabled: boolean;
+  readonly soundVolume?: number;
   readonly reducedMotion: boolean;
   readonly battleSpeed: BattleSpeed;
   readonly difficulty: Difficulty;

@@ -1,10 +1,12 @@
+import { useCallback, useState } from 'react';
 import { useGameController } from '../app/ControllerContext';
 import type { AppSnapshot, SaveStatus } from '../app/controller';
 import { formatNumber, t } from '../localization';
 import { playableAlliedCellCount } from '../game/domain/grid';
-import { getWave } from '../game/domain/waves';
+import { resolveWave } from '../game/domain/mirrorInvasion';
 import { AccessiblePlacement } from './AccessiblePlacement';
 import { BattleHud } from './BattleHud';
+import { BossEntrance } from './BossEntrance';
 import { BattlePauseOverlay } from './BattlePauseOverlay';
 import { BattlefieldView } from './BattlefieldView';
 import { DifficultySelector } from './DifficultySelector';
@@ -37,9 +39,11 @@ function saveLabel(status: SaveStatus): { text: string; icon: 'save' | 'check' |
 
 export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
   const controller = useGameController();
+  const [arenaReady, setArenaReady] = useState(false);
+  const handleArenaReady = useCallback(() => setArenaReady(true), []);
   const profile = snapshot.activeProfile;
   if (!profile) return null;
-  const wave = getWave(profile.currentWave);
+  const wave = resolveWave(profile, profile.currentWave);
   const prep = controller.getPrepView();
   const phase = snapshot.phase;
   const save = saveLabel(snapshot.saveStatus);
@@ -149,52 +153,60 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
             </div>
           )}
 
+          {phase === 'preparation' ? (
+            <div className="battle-launch panel">
+              <div className="battle-launch__info">
+                <p className="battle-launch__hint">{t('battleReadyHint')}</p>
+                <span
+                  className="army-count"
+                  data-testid="unit-count"
+                  data-count={profile.characters.length}
+                >
+                  {t('armyCount', {
+                    count: profile.characters.length,
+                    max: playableAlliedCellCount(profile.expansionCells),
+                  })}
+                </span>
+              </div>
+              <div className="battle-launch__actions">
+                <button
+                  type="button"
+                  className="button button--soft undo-button"
+                  onClick={() => controller.undo()}
+                  disabled={snapshot.undoCount === 0}
+                  title={t('undoHint')}
+                  data-testid="undo-button"
+                >
+                  <Icon name="undo" size={18} />
+                  {t('undo')}
+                  {snapshot.undoCount > 0 ? ` (${snapshot.undoCount})` : ''}
+                </button>
+                <button
+                  type="button"
+                  className="button button--battle"
+                  onClick={() => controller.startBattle()}
+                  disabled={!arenaReady || profile.characters.length === 0}
+                  data-testid="battle-button"
+                >
+                  <Icon name="bolt" size={28} />
+                  {t('battleButton')}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           <div className="battlefield-frame panel">
-            <BattlefieldView controller={controller} />
+            <BattlefieldView
+              controller={controller}
+              ready={arenaReady}
+              onReady={handleArenaReady}
+            />
+            {phase === 'battle' && wave ? <BossEntrance key={wave.id} wave={wave} /> : null}
           </div>
 
           {phase === 'preparation' ? (
             <>
               <DifficultySelector difficulty={profile.settings.difficulty} />
-              <div className="battle-launch panel">
-                <div className="battle-launch__info">
-                  <p className="battle-launch__hint">{t('battleReadyHint')}</p>
-                  <span
-                    className="army-count"
-                    data-testid="unit-count"
-                    data-count={profile.characters.length}
-                  >
-                    {t('armyCount', {
-                      count: profile.characters.length,
-                      max: playableAlliedCellCount(profile.expansionCells),
-                    })}
-                  </span>
-                </div>
-                <div className="battle-launch__actions">
-                  <button
-                    type="button"
-                    className="button button--soft undo-button"
-                    onClick={() => controller.undo()}
-                    disabled={snapshot.undoCount === 0}
-                    title={t('undoHint')}
-                    data-testid="undo-button"
-                  >
-                    <Icon name="undo" size={18} />
-                    {t('undo')}
-                    {snapshot.undoCount > 0 ? ` (${snapshot.undoCount})` : ''}
-                  </button>
-                  <button
-                    type="button"
-                    className="button button--battle"
-                    onClick={() => controller.startBattle()}
-                    disabled={profile.characters.length === 0}
-                    data-testid="battle-button"
-                  >
-                    <Icon name="bolt" size={28} />
-                    {t('battleButton')}
-                  </button>
-                </div>
-              </div>
               <AccessiblePlacement prep={prep} selectedId={snapshot.selectedCharacterId} />
             </>
           ) : null}
@@ -301,7 +313,7 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
         <BattlePauseOverlay battle={battle} />
       ) : null}
       {snapshot.modal === null && phase === 'result' && snapshot.result ? (
-        <ResultOverlay result={snapshot.result} />
+        <ResultOverlay result={snapshot.result} profileId={profile.profileId} />
       ) : null}
     </main>
   );

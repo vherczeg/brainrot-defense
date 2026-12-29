@@ -1,15 +1,21 @@
 import { useGameController } from '../app/ControllerContext';
 import type { BattleResultView } from '../app/controller';
 import { CHARACTER_DEFINITIONS } from '../game/domain/characters';
-import { getWave } from '../game/domain/waves';
+import { getWaveForProfile } from '../game/domain/waves';
 import { difficultyLabel, formatNumber, t } from '../localization';
 import { CreatureAvatar } from './CreatureAvatar';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 
-export function ResultOverlay({ result }: { result: BattleResultView }) {
+export function ResultOverlay({
+  result,
+  profileId,
+}: {
+  result: BattleResultView;
+  profileId: string;
+}) {
   const controller = useGameController();
-  const wave = getWave(result.waveId);
+  const wave = getWaveForProfile(profileId, result.waveId);
   const victory = result.outcome === 'victory';
   const difficultyIcon =
     result.difficulty === 'easy'

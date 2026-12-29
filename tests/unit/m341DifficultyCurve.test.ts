@@ -132,6 +132,19 @@ describe('M3.4.2 approved wave compositions', () => {
     });
   });
 
+  it('introduces flank pressure, lightning, armor and healing in distinct post-boss waves', () => {
+    expect(getWave(12)?.modifier).toBe('haste');
+    expect(Object.fromEntries(waveTotals(12).levels)).toEqual({
+      'shadow-runner': [5, 5, 5, 5, 6],
+      'venomous-wasp': [5],
+    });
+    expect(getWave(14)?.enemies).toEqual(expect.arrayContaining([
+      { typeId: 'storm-crow', level: 5, col: 5, row: 2 },
+      { typeId: 'shield-crab', level: 4, col: 1, row: 0 },
+    ]));
+    expect(waveTotals(16).levels.get('healer-mushroom')).toEqual([5]);
+  });
+
   it('removes the previously identified difficulty dips', () => {
     const wave6 = waveTotals(6);
     const wave7 = waveTotals(7);

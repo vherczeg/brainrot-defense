@@ -65,6 +65,7 @@ interface PlayerProfile {
   upgrades: Record<string, number>; // <= 20 keys, finite values 0..1e9; 'army-attack'/'army-hp' 0..25
   settings: {
     soundEnabled: boolean;
+    soundVolume?: number; // Integer percent from 0 to 100. Older saves default to 80.
     reducedMotion: boolean;
     battleSpeed: 1 | 2;
     difficulty: 'easy' | 'normal' | 'hard' | 'extreme';
