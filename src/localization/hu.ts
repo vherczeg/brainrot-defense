@@ -62,7 +62,7 @@ export const hu = {
   profileEmpty: 'Üres hely',
   profileNew: 'Új játékos',
   profileNameLabel: 'Játékos neve',
-  profileNamePlaceholder: 'Például: Ábel',
+  profileNamePlaceholder: 'Például: Frikló',
   createProfile: 'Létrehozás',
   selectProfile: 'Kiválasztás',
   activeProfile: 'Aktív',

@@ -23,7 +23,7 @@ import {
   playableAlliedCellCount,
   unlockedExpansionColumns,
 } from '../game/domain/grid';
-import { createInitialProfile, DEFAULT_PROFILE_NAME, DEFAULT_SOUND_VOLUME } from '../game/domain/state';
+import { createInitialProfile, DEFAULT_SOUND_VOLUME } from '../game/domain/state';
 import { encounterBosses } from '../game/domain/bossEncounter';
 import { getWaveForProfile } from '../game/domain/waves';
 import {
@@ -429,7 +429,6 @@ export class GameController {
 
       if (!activeProfile && !this.fatalError && this.profiles.length === 0) {
         const created = createInitialProfile({
-          name: DEFAULT_PROFILE_NAME,
           profileId: makeProfileId(this.now()),
           reducedMotion: prefersReducedMotion(),
           now: this.now(),
@@ -482,7 +481,6 @@ export class GameController {
     } else {
       this.storageAvailable = false;
       this.profile = createInitialProfile({
-        name: DEFAULT_PROFILE_NAME,
         profileId: makeProfileId(this.now()),
         reducedMotion: prefersReducedMotion(),
         now: this.now(),

@@ -102,8 +102,7 @@ test('a deleted profile is not resurrected by a large pending autosave backlog',
   await page.getByTestId('menu-profiles').click();
   await expect(page.getByTestId('profiles-screen')).toBeVisible();
   await page
-    .locator('.profile-card')
-    .filter({ hasText: 'Ábel' })
+    .locator('.profile-card--active')
     .getByRole('button', { name: 'Játékos törlése' })
     .click();
   await expect(page.getByTestId('delete-profile-modal')).toBeVisible();
