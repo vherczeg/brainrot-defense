@@ -187,8 +187,11 @@ export type HealAbility = {
   readonly cooldownSec: number;
   readonly range: number;
 } & (
-  | { readonly attackFactor: number; readonly targetMaxHpFraction?: never }
-  | { readonly attackFactor?: never; readonly targetMaxHpFraction: number }
+  | { readonly attackFactor: number; readonly targetMaxHpPermilleRange?: never }
+  | {
+      readonly attackFactor?: never;
+      readonly targetMaxHpPermilleRange: { readonly min: number; readonly max: number };
+    }
 );
 
 export interface ThornsAbility {

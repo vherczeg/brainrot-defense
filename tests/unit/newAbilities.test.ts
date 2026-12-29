@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { characterStats } from '../../src/game/domain/characters';
+import type { Difficulty } from '../../src/game/domain/types';
 import { getWave } from '../../src/game/domain/waves';
 import {
   createBattleState,
@@ -7,49 +8,74 @@ import {
   runBattleToCompletion,
   stepBattle,
 } from '../../src/game/simulation/battle';
-import type { BattleUnit } from '../../src/game/simulation/types';
+import { FIXED_TICK_SECONDS, type BattleUnit } from '../../src/game/simulation/types';
 import { oneEnemyWave, unit, waveWith } from './testFixtures';
 
 function allies(units: readonly BattleUnit[]) {
   return units.filter((entry) => entry.team === 'ally');
 }
 
+function woundedFinale(seed: number, difficulty: Difficulty, missingHp: number) {
+  const wave = getWave(100);
+  if (!wave) throw new Error('missing wave 100');
+  const state = createBattleState(
+    [unit('unit-1', 'laser-crocodile', 2, 0, 3)],
+    wave,
+    seed,
+    difficulty,
+  );
+  const king = state.units.find((entry) => entry.typeId === 'mega-chaos-king');
+  if (!king) throw new Error('missing Mega Chaos King');
+  return {
+    king,
+    state: {
+      ...state,
+      units: state.units.map((entry) => {
+        if (entry.typeId === 'healer-mushroom') return { ...entry, healCooldownSec: 0 };
+        if (entry.id === king.id) return { ...entry, hp: entry.maxHp - missingHp, frozenSec: 4 };
+        return { ...entry, frozenSec: 4 };
+      }),
+    },
+  };
+}
+
 describe('new enemy abilities', () => {
   it.each([
-    ['normal', 2000, 490],
-    ['normal', 10, 10],
-    ['hard', 2000, 687],
+    [320, 'normal', 3000, 490],
+    [768, 'normal', 3000, 687],
+    [256, 'normal', 3000, 1471],
+    [256, 'normal', 10, 1471],
+    [256, 'hard', 3000, 2060],
   ] as const)(
-    'heals the wave 100 king on %s by up to 1%% of max HP when missing %i HP',
-    (difficulty, missingHp, expectedHealing) => {
-      const wave = getWave(100);
-      if (!wave) throw new Error('missing wave 100');
-      const state = createBattleState(
-        [unit('unit-1', 'laser-crocodile', 2, 0, 3)],
-        wave,
-        1,
-        difficulty,
-      );
-      const king = state.units.find((entry) => entry.typeId === 'mega-chaos-king');
-      if (!king) throw new Error('missing Mega Chaos King');
-
-      const result = stepBattle({
-        ...state,
-        units: state.units.map((entry) => {
-          if (entry.typeId === 'healer-mushroom') return { ...entry, healCooldownSec: 0 };
-          if (entry.id === king.id) return { ...entry, hp: entry.maxHp - missingHp, frozenSec: 4 };
-          return { ...entry, frozenSec: 4 };
-        }),
-      });
+    'rolls wave 100 healing with seed %i on %s, capped at %i missing HP',
+    (seed, difficulty, missingHp, expectedRoll) => {
+      const { state, king } = woundedFinale(seed, difficulty, missingHp);
+      const result = stepBattle(state);
 
       expect(result.events.filter((event) => event.type === 'heal')).toMatchObject([
-        { targetId: king.id, hp: king.maxHp - missingHp + expectedHealing },
+        {
+          targetId: king.id,
+          amount: expectedRoll,
+          hp: king.maxHp - missingHp + Math.min(expectedRoll, missingHp),
+        },
       ]);
       expect(
         result.state.units.find((entry) => entry.typeId === 'healer-mushroom')?.healCooldownSec,
       ).toBe(3);
     },
   );
+
+  it('rolls again after three seconds and replays the same healing sequence for the same seed', () => {
+    const { state, king } = woundedFinale(320, 'normal', 3000);
+    const ticks = Math.ceil(3 / FIXED_TICK_SECONDS) + 2;
+    const result = runBattleToCompletion(state, ticks);
+    const replay = runBattleToCompletion(state, ticks);
+    expect(result.events.filter((event) => event.type === 'heal')).toMatchObject([
+      { targetId: king.id, amount: 490 },
+      { targetId: king.id, amount: 1079 },
+    ]);
+    expect(replay.events).toEqual(result.events);
+  });
 
   it('thorns damage melee attackers but not ranged ones', () => {
     const wave = waveWith([{ typeId: 'rock-toad', level: 5, col: 2, row: 0 }]);

@@ -107,6 +107,7 @@ export interface BattleUnit {
 export interface BattleState {
   readonly waveId: number;
   readonly seed: number;
+  readonly healRollState: number;
   readonly difficulty: Difficulty;
   readonly ticks: number;
   readonly elapsedSec: number;

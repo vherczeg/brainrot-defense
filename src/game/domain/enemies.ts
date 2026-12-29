@@ -209,7 +209,12 @@ export const ENEMY_DEFINITIONS: Readonly<Record<EnemyTypeId, EnemyDefinition>> =
     isBoss: false,
     abilities: {
       ...EMPTY_ABILITIES,
-      heal: { intervalSec: 3, cooldownSec: 0, targetMaxHpFraction: 0.01, range: 4 },
+      heal: {
+        intervalSec: 3,
+        cooldownSec: 0,
+        targetMaxHpPermilleRange: { min: 10, max: 30 },
+        range: 4,
+      },
     },
     colors: { primary: 0xf2a6c8, secondary: 0x7a2a5a, accent: 0xffe0ef },
   },

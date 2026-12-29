@@ -254,6 +254,7 @@ export function createBattleState(
   return {
     waveId: wave.id,
     seed,
+    healRollState: (seed ^ 0x7d1fd52d) >>> 0,
     difficulty,
     ticks: 0,
     elapsedSec: 0,
@@ -714,9 +715,14 @@ function living(units: readonly BattleUnit[], team: Team): number {
   return units.reduce((count, unit) => (unit.alive && unit.team === team ? count + 1 : count), 0);
 }
 
-function healAction(unit: MutableUnit, units: readonly MutableUnit[], events: BattleEvent[]): void {
+function healAction(
+  unit: MutableUnit,
+  units: readonly MutableUnit[],
+  events: BattleEvent[],
+  healRollState: number,
+): number {
   const ability = unit.abilities.heal;
-  if (!ability) return;
+  if (!ability) return healRollState;
   let best: MutableUnit | null = null;
   let bestRatio = 1;
   for (const candidate of units) {
@@ -734,11 +740,17 @@ function healAction(unit: MutableUnit, units: readonly MutableUnit[], events: Ba
       bestRatio = ratio;
     }
   }
-  if (!best) return;
-  const rawHeal =
-    ability.targetMaxHpFraction === undefined
-      ? unit.attack * ability.attackFactor
-      : best.maxHp * ability.targetMaxHpFraction;
+  if (!best) return healRollState;
+  let nextHealRollState = healRollState;
+  let rawHeal: number;
+  if (ability.targetMaxHpPermilleRange === undefined) {
+    rawHeal = unit.attack * ability.attackFactor;
+  } else {
+    const { min, max } = ability.targetMaxHpPermilleRange;
+    nextHealRollState = (Math.imul(healRollState, 1664525) + 1013904223) >>> 0;
+    const permille = min + Math.floor((nextHealRollState / 2 ** 32) * (max - min + 1));
+    rawHeal = (best.maxHp * permille) / 1000;
+  }
   const amount = Math.max(1, Math.round(rawHeal));
   best.hp = Math.min(best.maxHp, best.hp + amount);
   events.push({
@@ -750,6 +762,7 @@ function healAction(unit: MutableUnit, units: readonly MutableUnit[], events: Ba
     maxHp: best.maxHp,
     at: pointOf(best),
   });
+  return nextHealRollState;
 }
 
 function stunAction(unit: MutableUnit, units: readonly MutableUnit[], events: BattleEvent[]): void {
@@ -892,6 +905,7 @@ export function stepBattle(state: BattleState): BattleStepResult {
     .sort((a, b) => compareUnitIds(a.id, b.id));
   const spawns: SummonSpawn[] = [];
   let nextSummonId = state.nextSummonId;
+  let healRollState = state.healRollState;
   if (state.ticks === state.guardianExpiresAt) {
     for (const unit of units) delete unit.guardianWard;
   }
@@ -957,7 +971,7 @@ export function stepBattle(state: BattleState): BattleStepResult {
 
     if (unit.abilities.heal && unit.healCooldownSec <= 1e-9) {
       const before = events.length;
-      healAction(unit, units, events);
+      healRollState = healAction(unit, units, events, healRollState);
       if (events.length > before) {
         const ability = unit.abilities.heal;
         unit.healCooldownSec = Math.max(ability.intervalSec, ability.cooldownSec || 0);
@@ -1113,6 +1127,7 @@ export function stepBattle(state: BattleState): BattleStepResult {
       status,
       units,
       nextSummonId,
+      healRollState,
     },
     events,
   };
