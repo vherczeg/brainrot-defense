@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { isLuckyStarWave } from '../../src/game/domain/luckyStar';
 import { directPurchaseCost } from '../../src/game/domain/characters';
 import type { CharacterInstance } from '../../src/game/domain/types';
-import { coins, openAccessiblePlacement, startGame, unitCount } from './helpers';
+import { coins, openAccessiblePlacement, unitCount } from './helpers';
 
 const WAVE = 125;
 const setupFullBoard = (): CharacterInstance[] =>
@@ -25,8 +25,7 @@ async function loadProfile(
   wave: number,
   characters: CharacterInstance[],
 ): Promise<void> {
-  await startGame(page);
-  await page.getByTestId('game-menu').click();
+  await page.goto('/');
   await page.getByTestId('menu-save').click();
   const profile = {
     profileId,
@@ -61,39 +60,74 @@ async function loadProfile(
   await expect(page.getByTestId('battlefield')).toHaveAttribute('data-ready', 'true');
 }
 
-async function dragToStar(page: Page, row: number, col: number, mobile: boolean): Promise<void> {
+async function dragToStar(
+  page: Page,
+  col: number,
+  rank: number,
+  mobile: boolean,
+): Promise<void> {
   const target = page.getByTestId('lucky-star-target');
+  const canvas = page.getByTestId('battlefield').locator('canvas');
+  await canvas.scrollIntoViewIfNeeded();
   await target.scrollIntoViewIfNeeded();
-  const board = (await page.getByTestId('battlefield').locator('canvas').boundingBox())!;
+  const board = (await canvas.boundingBox())!;
   const star = (await target.boundingBox())!;
-  const x = board.x + (56 + (col + 0.5) * 108) * (board.width / 760);
-  const y = board.y + (70 + (row + 0.5) * 108) * (board.height / 740);
-  const to = { x: Math.round(star.x + star.width / 2), y: Math.round(star.y + star.height / 2) };
-  expect(
-    await page.evaluate(({ x, y }) =>
-      Boolean(document.elementFromPoint(x, y)?.closest('[data-testid="lucky-star-target"]')),
-      to,
-    ),
-  ).toBe(true);
-  if (mobile) {
-    const input = await page.context().newCDPSession(page);
-    const point = { x: Math.round(x), y: Math.round(y) };
-    await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-    for (const step of [0.2, 0.6, 1]) {
-      await input.send('Input.dispatchTouchEvent', {
-        type: 'touchMove',
-        touchPoints: [
-          { x: Math.round(x + (to.x - x) * step), y: Math.round(y + (to.y - y) * step) },
-        ],
-      });
-    }
-    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await input.detach();
-  } else {
-    await page.mouse.move(x, y);
+  const from = {
+    x: board.x + (56 + (col + 0.5) * 108) * (board.width / 760),
+    y: board.y + (70 + 3.5 * 108) * (board.height / 740),
+  };
+  const to = { x: star.x + star.width / 2, y: star.y + star.height / 2 };
+  const hit = await page.evaluate(({ from, to }) => ({
+    from: document.elementFromPoint(from.x, from.y)?.tagName,
+    to: document.elementFromPoint(to.x, to.y)?.closest('[data-testid]')?.getAttribute('data-testid'),
+  }), { from, to });
+  expect(hit).toEqual({ from: 'CANVAS', to: 'lucky-star-target' });
+
+  const selectedRank = page.getByTestId('inspector-rank');
+  if (!mobile) {
+    await page.mouse.move(from.x, from.y);
     await page.mouse.down();
+    await expect(selectedRank).toHaveText(`${rank} / 10`);
     await page.mouse.move(to.x, to.y, { steps: 9 });
     await page.mouse.up();
+    return;
+  }
+
+  const input = await page.context().newCDPSession(page);
+  const touchPosition = await page.evaluateHandle(() => {
+    let point: { x: number; y: number } | null = null;
+    const record = (event: TouchEvent) => {
+      const touch = event.changedTouches[0];
+      if (touch) point = { x: touch.clientX, y: touch.clientY };
+    };
+    window.addEventListener('touchmove', record, true);
+    return {
+      get point() { return point; },
+      dispose() { window.removeEventListener('touchmove', record, true); },
+    };
+  });
+
+  try {
+    await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+    await expect(selectedRank).toHaveText(`${rank} / 10`);
+    for (let step = 1; step <= 8; step += 1) {
+      await input.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{
+          x: from.x + ((to.x - from.x) * step) / 8,
+          y: from.y + ((to.y - from.y) * step) / 8,
+        }],
+      });
+    }
+    await page.waitForFunction(({ point, x, y }) => {
+      const latest = point.point;
+      return latest && Math.abs(latest.x - x) <= 2 && Math.abs(latest.y - y) <= 2;
+    }, { point: touchPosition, ...to });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } finally {
+    await touchPosition.evaluate((position) => position.dispose());
+    await touchPosition.dispose();
+    await input.detach();
   }
 }
 
@@ -111,10 +145,10 @@ test('drags a warrior to Ábel’s star on a full board and cannot spend the sta
   await expect(star).toHaveAttribute('data-first', 'true');
   const gemstone = (await star.locator('.lucky-star-gem').boundingBox())!;
   expect(Math.abs(gemstone.width - gemstone.height)).toBeLessThan(2);
-  await dragToStar(page, 3, 1, mobile); // Campaign rank 10 is already maxed.
+  await dragToStar(page, 1, 10, mobile); // Campaign rank 10 is already maxed.
   await expect(star).toBeVisible();
   await expect(page.getByTestId('inspector-rank')).toHaveText('10 / 10');
-  await dragToStar(page, 3, 0, mobile);
+  await dragToStar(page, 0, 9, mobile);
   await expect(page.getByTestId('inspector-rank')).toHaveText('10 / 10');
   await expect(page.getByTestId('inspector-xp')).toHaveText('500');
   await expect(star).toHaveCount(0);

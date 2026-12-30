@@ -65,8 +65,14 @@ export function BattlefieldView({
         forceSetTimeOut: false,
       },
     });
+    // Scrolling can move the canvas before Phaser's resize listener refreshes its bounds.
+    const refreshInputBounds = () => game.scale.updateBounds();
+    parent.addEventListener('pointerdown', refreshInputBounds, true);
+    parent.addEventListener('touchstart', refreshInputBounds, true);
     return () => {
       active = false;
+      parent.removeEventListener('pointerdown', refreshInputBounds, true);
+      parent.removeEventListener('touchstart', refreshInputBounds, true);
       game.destroy(true);
     };
   }, [controller, onReady]);
