@@ -63,6 +63,17 @@ export function isMultiverseWave(waveId: number): boolean {
   );
 }
 
+export function multiverseBossChallenge(waveId: number) {
+  if (!isMultiverseWave(waveId) || (waveId % 10 !== 0 && waveId !== LAST_MULTIVERSE_WAVE)) {
+    return null;
+  }
+
+  return {
+    armorBonus: (Math.floor(waveId / 100) + 1) / 100,
+    attackMultiplier: 1.15,
+  };
+}
+
 function randomSequence(profileId: string, waveId: number): () => number {
   let state = 2166136261;
   for (const character of `${profileId}:multiverse-v1:${waveId}`) {

@@ -2,7 +2,7 @@ import { chapterOfWave } from '../game/domain/chapters';
 import { bossTactics, encounterBossCount, encounterBosses } from '../game/domain/bossEncounter';
 import { bossArmorBonus } from '../game/domain/difficulty';
 import { ENEMY_DEFINITIONS } from '../game/domain/enemies';
-import { isMultiverseWave } from '../game/domain/multiverse';
+import { isMultiverseWave, multiverseBossChallenge } from '../game/domain/multiverse';
 import { MULTIVERSE_EVENTS, WORLD_RULES } from '../game/domain/multiverseWorlds';
 import { waveModifierConfig } from '../game/domain/modifiers';
 import { isSurpriseBossWaveFor } from '../game/domain/surpriseBosses';
@@ -32,6 +32,7 @@ export function WavePreview({ profile, waveId }: { profile: PlayerProfile; waveI
   const modifier = waveModifierConfig(wave.modifier);
   const multiverse = isMultiverseWave(wave.id);
   const event = wave.multiverse?.event ? MULTIVERSE_EVENTS[wave.multiverse.event] : undefined;
+  const bossChallenge = multiverseBossChallenge(wave.id);
   const surpriseBoss = isSurpriseBossWaveFor(profile.profileId, wave.id);
   const bosses = encounterBosses(wave);
   const hasBombImp = wave.enemies.some(({ typeId }) => typeId === 'bomb-imp');
@@ -91,6 +92,18 @@ export function WavePreview({ profile, waveId }: { profile: PlayerProfile; waveI
             </p>
           ) : null}
         </div>
+      ) : null}
+      {bossChallenge ? (
+        <p className="wave-modifier" data-testid="multiverse-boss-challenge">
+          <Icon name="boss-crown" size={14} />
+          <span>
+            <strong>{t('multiverseBossChallengeTitle')}</strong>{' '}
+            {t('multiverseBossChallengeBonuses', {
+              armor: Math.round(bossChallenge.armorBonus * 100),
+              attack: Math.round((bossChallenge.attackMultiplier - 1) * 100),
+            })}
+          </span>
+        </p>
       ) : null}
       {counter ? (
         <p className="wave-modifier wave-preview__counter" data-testid="wave-counter">

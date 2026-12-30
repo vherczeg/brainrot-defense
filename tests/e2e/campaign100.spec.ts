@@ -381,6 +381,7 @@ test('defeats the wave 100 Mega Chaos King at a saved 3× speed and finishes the
   await multiverse.click();
   await expect(page.locator('.game-topbar h1')).toContainText('101. hullám');
   await expect(page.locator('.wave-preview')).toContainText('2 főellenfél és 6 kísérő');
+  await expect(page.getByTestId('multiverse-boss-challenge')).toHaveCount(0);
   await expect(page.getByTestId('save-status')).toContainText('Elmentve');
   await page.reload();
   await page.getByTestId('menu-continue').click();
@@ -403,6 +404,10 @@ test('previews nine boss pairs and announces all 18 bosses in the finale', async
   const preview = page.locator('.wave-preview');
   await expect(preview.locator('.boss-chip')).toHaveText('18 főbossz');
   await expect(preview).toContainText('mind a 18 ellenséges mezőt');
+  await expect(preview.getByTestId('multiverse-boss-challenge')).toContainText(
+    '+10 százalékpont páncél és +15% támadás a bossoknak',
+  );
+  await expect(preview.getByTestId('boss-armor-bonus').first()).toHaveText('Páncél +30 százalékpont');
   const stacks = preview.locator('.enemy-stack');
   await expect(stacks).toHaveCount(9);
   await expect(stacks.filter({ hasText: '×2' })).toHaveCount(9);

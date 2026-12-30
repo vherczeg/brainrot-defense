@@ -260,6 +260,8 @@ export const hu = {
   multiverseEnterShort: 'Belépés a Multiverzumba',
   multiverseProgress: 'Multiverzum · {done} / {total} hullám teljesítve',
   multiverseBossCount: '{count} főbossz',
+  multiverseBossChallengeTitle: 'Bosskihívás',
+  multiverseBossChallengeBonuses: '+{armor} százalékpont páncél és +{attack}% támadás a bossoknak',
   multiverseChoice: 'Maradsz a 100. hullámon gyakorolni, vagy továbblépsz a Szuper Boss Multiverzumba?',
   multiverseVictory: 'TELJESÍTETTED A SZUPER BOSS MULTIVERZUMOT!',
   multiverseVictoryHint: 'A 999. hullám főellenfelei is elbuktak. Te vagy a Multiverzum bajnoka!',

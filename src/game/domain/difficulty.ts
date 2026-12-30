@@ -1,4 +1,5 @@
 import { ENEMY_DEFINITIONS, enemyStats } from './enemies';
+import { multiverseBossChallenge } from './multiverse';
 import { TOTAL_WAVES, type Difficulty, type EnemyTypeId } from './types';
 
 export interface DifficultyConfig {
@@ -48,7 +49,7 @@ export function defeatComfortCoins(difficulty: Difficulty): number {
 export function bossArmorBonus(typeId: EnemyTypeId, waveId = 0): number {
   if (!ENEMY_DEFINITIONS[typeId].isBoss) return 0;
   if (waveId === TOTAL_WAVES && typeId === 'mega-chaos-king') return 0.3;
-  if (waveId >= 90) return 0.2;
+  if (waveId >= 90) return 0.2 + (multiverseBossChallenge(waveId)?.armorBonus ?? 0);
   if (waveId >= 80) return 0.15;
   if (waveId >= 70) return 0.1;
   if (waveId >= 60) return 0.05;
@@ -63,10 +64,14 @@ export function enemyStatsForDifficulty(
 ) {
   const stats = enemyStats(typeId, level);
   const config = difficultyConfig(difficulty, waveId);
+  const challenge = ENEMY_DEFINITIONS[typeId].isBoss && waveId !== undefined
+    ? multiverseBossChallenge(waveId)
+    : null;
+  const attack = Math.max(1, Math.round(stats.attack * config.enemyAttackMultiplier));
   return {
     ...stats,
     maxHp: Math.max(1, Math.round(stats.maxHp * config.enemyHpMultiplier)),
-    attack: Math.max(1, Math.round(stats.attack * config.enemyAttackMultiplier)),
+    attack: Math.round(attack * (challenge?.attackMultiplier ?? 1)),
     armor: stats.armor + bossArmorBonus(typeId, waveId),
   };
 }

@@ -6,6 +6,7 @@ import {
 import { encounterBossCount } from '../../src/game/domain/bossEncounter';
 import { ENEMY_DEFINITIONS, enemyStats } from '../../src/game/domain/enemies';
 import { resolveWave } from '../../src/game/domain/mirrorInvasion';
+import { multiverseBossChallenge } from '../../src/game/domain/multiverse';
 import {
   FIRST_MULTIVERSE_WAVE,
   LAST_MULTIVERSE_WAVE,
@@ -23,7 +24,7 @@ import {
   serializeEnvelope,
 } from '../../src/persistence/import-export/saveCodec';
 import { FakeRepository, makeController } from './fakeRepository';
-import { profileWith, unit } from './testFixtures';
+import { profileWith, unit, waveWith } from './testFixtures';
 
 const finished = (wave: number) => Array.from({ length: wave }, (_, index) => index + 1);
 const army = [unit('unit-1', 'laser-crocodile', 8, 2, 4, 60000)];
@@ -47,6 +48,45 @@ const formationMilestones = [
 const descendingMilestones = [...formationMilestones].reverse();
 
 describe('Super Boss Multiverse', () => {
+  it('sets the next armor tier only on decade waves and on the finale', () => {
+    const challengeWaves = Array.from({ length: 1_000 }, (_, waveId) => waveId + 1).filter(
+      (waveId) => multiverseBossChallenge(waveId) !== null,
+    );
+    expect(challengeWaves).toEqual([
+      ...Array.from({ length: 89 }, (_, index) => 110 + index * 10),
+      LAST_MULTIVERSE_WAVE,
+    ]);
+    const tiers = [110, 190, 200, 300, 400, 500, 600, 700, 800, 900, 990, 999];
+    expect(tiers.map((waveId) => multiverseBossChallenge(waveId)?.armorBonus)).toEqual([
+      0.02, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.1, 0.1,
+    ]);
+  });
+
+  it('raises only boss attack and armor, just for the current challenge', () => {
+    const wave = waveWith([
+      { typeId: 'armored-colossus', level: 10, col: 2, row: 0 },
+      { typeId: 'healer-mushroom', level: 10, col: 4, row: 0 },
+    ]);
+    const enemiesAt = (waveId: number) =>
+      createBattleState(army, { ...wave, id: waveId }, 1, 'hard').units.filter(
+        (unit) => unit.team === 'enemy',
+      );
+    const [regularBoss, regularEscort] = enemiesAt(109);
+    const [challengeBoss, challengeEscort] = enemiesAt(110);
+    const [nextBoss] = enemiesAt(111);
+
+    expect(challengeBoss!.armor - regularBoss!.armor).toBeCloseTo(0.02);
+    expect(challengeBoss!.attack).toBe(Math.round(regularBoss!.attack * 1.15));
+    expect(challengeBoss!.maxHp).toBe(regularBoss!.maxHp);
+    expect([challengeEscort!.armor, challengeEscort!.attack]).toEqual([
+      regularEscort!.armor,
+      regularEscort!.attack,
+    ]);
+    expect([nextBoss!.armor, nextBoss!.attack]).toEqual([regularBoss!.armor, regularBoss!.attack]);
+    expect(enemiesAt(500)[0]!.armor - regularBoss!.armor).toBeCloseTo(0.06);
+    expect(enemiesAt(999)[0]!.armor - regularBoss!.armor).toBeCloseTo(0.1);
+  });
+
   it('lets Multiverse battles continue until 180 seconds', () => {
     expect([20, 21, 100, 101, 999].map(maxBattleSeconds)).toEqual([90, 120, 120, 180, 180]);
 
