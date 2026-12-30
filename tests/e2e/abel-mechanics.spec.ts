@@ -68,7 +68,13 @@ async function dragToStar(page: Page, row: number, col: number, mobile: boolean)
   const star = (await target.boundingBox())!;
   const x = board.x + (56 + (col + 0.5) * 108) * (board.width / 760);
   const y = board.y + (70 + (row + 0.5) * 108) * (board.height / 740);
-  const to = { x: star.x + star.width / 2, y: star.y + star.height / 2 };
+  const to = { x: Math.round(star.x + star.width / 2), y: Math.round(star.y + star.height / 2) };
+  expect(
+    await page.evaluate(({ x, y }) =>
+      Boolean(document.elementFromPoint(x, y)?.closest('[data-testid="lucky-star-target"]')),
+      to,
+    ),
+  ).toBe(true);
   if (mobile) {
     const input = await page.context().newCDPSession(page);
     const point = { x: Math.round(x), y: Math.round(y) };
@@ -95,6 +101,9 @@ test('drags a warrior to Ábel’s star on a full board and cannot spend the sta
   page,
 }, testInfo) => {
   const profileId = 'star-full-board';
+  // Control the offer's wall clock while exercising real browser drag events.
+  // The expiry test below verifies the running clock independently.
+  await page.clock.setFixedTime(new Date());
   await loadProfile(page, profileId, eligibleWave(profileId), setupFullBoard());
   const mobile = testInfo.project.name === 'mobile-chromium';
   const star = page.getByTestId('lucky-star-target');
@@ -114,7 +123,9 @@ test('drags a warrior to Ábel’s star on a full board and cannot spend the sta
   await expect(page.getByTestId('save-status')).toHaveClass(/save-status--saved/);
   await page.reload();
   await page.getByTestId('menu-trophies').click();
-  await expect(page.getByTestId('trophy-room').locator('[data-medal-earned="true"]').getByText('Ábel szerencséje')).toBeVisible();
+  await expect(
+    page.getByTestId('trophy-room').locator('[data-medal-earned="true"]').getByText('Ábel szerencséje'),
+  ).toBeVisible();
   await expect(
     page.getByTestId('trophy-room').getByText(/Felhasznált Szerencsecsillagok · 1/),
   ).toBeVisible();

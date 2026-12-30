@@ -327,7 +327,8 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointerup', this.handlePointerUp, this);
     this.input.on('pointerupoutside', this.handlePointerOutside, this);
     this.input.on('gameout', this.handleGameOut, this);
-    window.addEventListener('pointerup', this.handleLuckyStarDrop, true);
+    window.addEventListener('pointerup', this.handleBoardPointerRelease, true);
+    window.addEventListener('touchend', this.handleBoardTouchRelease, true);
     window.addEventListener('pointercancel', this.clearPointerStateOnWindow);
     window.addEventListener('blur', this.clearPointerStateOnWindow);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -337,7 +338,8 @@ export class BattleScene extends Phaser.Scene {
       this.input.off('pointerup', this.handlePointerUp, this);
       this.input.off('pointerupoutside', this.handlePointerOutside, this);
       this.input.off('gameout', this.handleGameOut, this);
-      window.removeEventListener('pointerup', this.handleLuckyStarDrop, true);
+      window.removeEventListener('pointerup', this.handleBoardPointerRelease, true);
+      window.removeEventListener('touchend', this.handleBoardTouchRelease, true);
       window.removeEventListener('pointercancel', this.clearPointerStateOnWindow);
       window.removeEventListener('blur', this.clearPointerStateOnWindow);
       for (const view of this.unitViews.values()) {
@@ -2106,13 +2108,30 @@ export class BattleScene extends Phaser.Scene {
     this.hoverLayer?.clear();
   }
 
-  private handleLuckyStarDrop = (event: PointerEvent): void => {
-    if (!event.isPrimary || !this.isDragging || !this.draggingId ||
-        !this.isLuckyStarTarget?.(event.clientX, event.clientY)) return;
+  private handleBoardPointerRelease = (event: PointerEvent): void => {
+    if (event.isPrimary && event.button === 0 && this.placementPointer) {
+      this.releaseOutsideCanvas(event.clientX, event.clientY);
+    }
+  };
+
+  private handleBoardTouchRelease = (event: TouchEvent): void => {
+    const pointer = this.placementPointer;
+    if (!pointer?.wasTouch) return;
+    const touch = Array.from(event.changedTouches).find(({ identifier }) => identifier === pointer.identifier);
+    if (touch) this.releaseOutsideCanvas(touch.clientX, touch.clientY);
+  };
+
+  private releaseOutsideCanvas(clientX: number, clientY: number): void {
+    const bounds = this.game.canvas.getBoundingClientRect();
+    if (clientX >= bounds.left && clientX <= bounds.right &&
+        clientY >= bounds.top && clientY <= bounds.bottom) return;
+
+    // Touch events can still target the canvas where the gesture began.
+    // Clear the placement before Phaser handles the release using its scene coordinates.
     const id = this.draggingId;
     this.clearDrag();
-    this.controller.useLuckyStar(id);
-  };
+    if (id && this.isLuckyStarTarget?.(clientX, clientY)) this.controller.useLuckyStar(id);
+  }
 
   private clearPointerStateOnWindow = (): void => this.clearDrag();
 
