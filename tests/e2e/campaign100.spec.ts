@@ -300,7 +300,9 @@ test('previews nine boss pairs and announces all 18 bosses in the finale', async
 
 test('can practice a completed campaign or Multiverse wave and return to the saved frontier', async ({
   page,
-}) => {
+}, testInfo) => {
+  const mobile = testInfo.project.name === 'mobile-chromium';
+  await page.setViewportSize(mobile ? { width: 320, height: 680 } : { width: 1024, height: 720 });
   await importProfile(
     page,
     armyProfile({
@@ -322,7 +324,19 @@ test('can practice a completed campaign or Multiverse wave and return to the sav
   await expect(picker.getByTestId('practice-wave-1')).toHaveAttribute('aria-pressed', 'true');
   await picker.getByTestId('practice-start').click();
   await expect(page.locator('.game-topbar h1')).toContainText('1. hullám');
-  await page.getByTestId('battle-button').click();
+  const battleButton = page.getByTestId('battle-button');
+  const expectBattleButtonInsidePanel = async () => {
+    const contained = await battleButton.evaluate((button) => {
+      const panel = button.closest('.battle-launch');
+      if (!panel) return false;
+      const buttonBounds = button.getBoundingClientRect();
+      const panelBounds = panel.getBoundingClientRect();
+      return buttonBounds.left >= panelBounds.left && buttonBounds.right <= panelBounds.right;
+    });
+    expect(contained).toBe(true);
+  };
+  await expectBattleButtonInsidePanel();
+  await battleButton.click();
   await expect(page.getByTestId('result-title')).toContainText('1. hullám teljesítve', {
     timeout: 60000,
   });
@@ -333,6 +347,10 @@ test('can practice a completed campaign or Multiverse wave and return to the sav
   await picker.getByRole('button', { name: 'Ugrás', exact: true }).click();
   await picker.getByTestId('practice-start').click();
   await expect(page.locator('.wave-preview')).toContainText('2 főellenfél és 6 kísérő');
+  await page.setViewportSize(mobile ? { width: 393, height: 851 } : { width: 1120, height: 720 });
+  await expectBattleButtonInsidePanel();
+  await battleButton.click();
+  await expect(page.getByTestId('battle-hud')).toBeVisible();
   await page.reload();
   await page.getByTestId('menu-continue').click();
   await expect(page.locator('.game-topbar h1')).toContainText('180. hullám');

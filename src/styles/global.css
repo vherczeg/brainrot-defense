@@ -1202,6 +1202,7 @@ ol {
 
 .battle-launch {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -1214,7 +1215,8 @@ ol {
 
 .battle-launch__info {
   display: flex;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: min(100%, 12rem);
   flex-direction: column;
   gap: 4px;
 }
@@ -1228,8 +1230,12 @@ ol {
 
 .battle-launch__actions {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
+  max-width: 100%;
+  margin-inline-start: auto;
   gap: 10px;
 }
 
@@ -3419,6 +3425,7 @@ ol {
   .battle-launch__actions {
     flex-direction: column;
     align-items: stretch;
+    margin-inline-start: 0;
   }
   .button--battle {
     width: 100%;
