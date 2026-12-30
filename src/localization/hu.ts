@@ -356,6 +356,8 @@ export const hu = {
   errorSameUnit: 'Egy harcos nem egyesíthet önmagával.',
   errorTypeMismatch: 'Csak azonos típusú harcosok egyesíthetők.',
   errorRankMismatch: 'Csak azonos rangú harcosok egyesíthetők.',
+  errorRankUnavailable: 'Ezt a rangot ebből a harcostípusból még nem vásárolhatod meg.',
+  errorStarUnavailable: 'A Szerencsecsillag már nem elérhető.',
   errorMaxRank: 'Ez a harcos már a legmagasabb rangon van.',
   errorInsufficientCoins: 'Nincs elég érméd ehhez a vásárláshoz.',
   errorCoinOverflow: 'Elérted az érmék felső határát, ezért ez a jutalom nem adható hozzá.',
@@ -379,6 +381,10 @@ export const hu = {
 
   toastPurchased:
     '{name} megvásárolva! {col}. oszlop, {row}. sor · {coins} érme · {count}/{max} harcos',
+  toastRankAchievement: '{achievement}! {name} · {rank}. rang',
+  toastStarPromoted: '{name} · {from}. → {to}. rang!',
+  toastStarAchievement: '{name} · {from}. → {to}. rang! {achievement}',
+  toastRankPurchased: '{name} · {rank}. rang · {coins} érméd maradt.',
   toastMerged: 'RANG NÖVEKEDETT! {name} {rank}. rangon!',
   toastUndo: 'Egyesítés visszavonva.',
   toastUndoNothing: 'Nincs mit visszavonni.',

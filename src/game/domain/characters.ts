@@ -1,13 +1,16 @@
 import {
   MAX_CHARACTER_XP,
   MAX_MERGE_RANK,
+  CAMPAIGN_MAX_MERGE_RANK,
   MAX_SAFE_STAT,
   type CharacterDefinition,
   type CharacterInstance,
+  type PlayerProfile,
   type CharacterStats,
   type CharacterTypeId,
 } from './types';
 import { characterLevelFromXp, normalizeTotalXp } from './progression';
+import { maxRankForProfile } from './legendaryProgress';
 
 export const CHARACTER_DEFINITIONS: Readonly<Record<CharacterTypeId, CharacterDefinition>> = {
   'laser-crocodile': {
@@ -108,7 +111,7 @@ export const ATTACK_LEVEL_FACTOR = 0.035;
 export const HP_LEVEL_FACTOR = 0.04;
 
 export function isCharacterTypeId(value: unknown): value is CharacterTypeId {
-  return typeof value === 'string' && value in CHARACTER_DEFINITIONS;
+  return typeof value === 'string' && Object.hasOwn(CHARACTER_DEFINITIONS, value);
 }
 
 function clampMergeRank(mergeRank: number): number {
@@ -130,8 +133,10 @@ export function characterStats(
   const safeRank = clampMergeRank(mergeRank);
   const safeXp = normalizeTotalXp(totalXp);
   const level = characterLevelFromXp(safeXp);
-  const rankAttackMultiplier = ATTACK_RANK_GROWTH ** (safeRank - 1);
-  const rankHpMultiplier = HP_RANK_GROWTH ** (safeRank - 1);
+  const campaignSteps = Math.min(safeRank, CAMPAIGN_MAX_MERGE_RANK) - 1;
+  const legendarySteps = safeRank - campaignSteps - 1;
+  const rankAttackMultiplier = ATTACK_RANK_GROWTH ** campaignSteps * 1.24 ** legendarySteps;
+  const rankHpMultiplier = HP_RANK_GROWTH ** campaignSteps * 1.27 ** legendarySteps;
   const levelAttackMultiplier = 1 + ATTACK_LEVEL_FACTOR * (level - 1);
   const levelHpMultiplier = 1 + HP_LEVEL_FACTOR * (level - 1);
   return {
@@ -162,16 +167,30 @@ export function sellRefund(typeId: CharacterTypeId, mergeRank: number): number {
   return Math.floor((purchaseValueForRank(typeId, mergeRank) * SELL_REFUND_PERCENT) / 100);
 }
 
-export function canMergeRanks(rankA: number, rankB: number): boolean {
-  return rankA === rankB && rankA < MAX_MERGE_RANK;
+export function maxPurchasableRank(
+  profile: Pick<PlayerProfile, 'currentWave' | 'characters'>,
+  typeId: CharacterTypeId,
+): number {
+  const cap = maxRankForProfile(profile);
+  if (cap === CAMPAIGN_MAX_MERGE_RANK) return 1;
+  return Math.min(cap, profile.characters.reduce((rank, unit) =>
+    unit.typeId === typeId ? Math.max(unit.mergeRank, rank) : rank, 1));
 }
 
-export function canMergeCharacters(a: CharacterInstance, b: CharacterInstance): boolean {
-  return a.id !== b.id && a.typeId === b.typeId && canMergeRanks(a.mergeRank, b.mergeRank);
+export function directPurchaseCost(typeId: CharacterTypeId, mergeRank: number): number {
+  return purchaseValueForRank(typeId, mergeRank) * (mergeRank > 1 ? 1.5 : 1);
 }
 
-export function isMaxMergeRank(mergeRank: number): boolean {
-  return mergeRank >= MAX_MERGE_RANK;
+export function canMergeRanks(rankA: number, rankB: number, maxRank = CAMPAIGN_MAX_MERGE_RANK): boolean {
+  return rankA === rankB && rankA < maxRank;
+}
+
+export function canMergeCharacters(a: CharacterInstance, b: CharacterInstance, maxRank = CAMPAIGN_MAX_MERGE_RANK): boolean {
+  return a.id !== b.id && a.typeId === b.typeId && canMergeRanks(a.mergeRank, b.mergeRank, maxRank);
+}
+
+export function isMaxMergeRank(mergeRank: number, maxRank = CAMPAIGN_MAX_MERGE_RANK): boolean {
+  return mergeRank >= maxRank;
 }
 
 export function normalizedXp(totalXp: number): number {

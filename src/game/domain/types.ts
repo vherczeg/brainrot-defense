@@ -1,3 +1,4 @@
+import type { LegendaryProgress } from './legendaryProgress';
 import type { CommanderTactic } from './commanderTactics';
 import type { MultiverseRecords } from './multiverseRecords';
 import type { MultiverseEncounter } from './multiverseWorlds';
@@ -6,7 +7,8 @@ export const BOARD_COLS = 6;
 export const BOARD_ROWS = 6;
 export const ALLY_ROW_START = 3;
 export const MAX_EXPANSION_CELLS = 6;
-export const MAX_MERGE_RANK = 10;
+export const CAMPAIGN_MAX_MERGE_RANK = 10;
+export const MAX_MERGE_RANK = 12;
 export const MAX_CHARACTER_LEVEL = 100;
 export const MAX_CHARACTER_XP = 245025;
 export const STARTING_COINS = 350;
@@ -107,6 +109,7 @@ export interface CharacterInstance {
 
 export interface PlayerProfile {
   readonly multiverseRecords?: MultiverseRecords;
+  readonly legendaryProgress?: LegendaryProgress;
   readonly profileId: string;
   readonly name: string;
   readonly coins: number;
@@ -311,6 +314,8 @@ export type CommandErrorCode =
   | 'type-mismatch'
   | 'rank-mismatch'
   | 'max-rank'
+  | 'rank-unavailable'
+  | 'star-unavailable'
   | 'insufficient-coins'
   | 'coin-overflow'
   | 'board-full'

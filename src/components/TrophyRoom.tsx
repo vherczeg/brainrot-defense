@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { useGameController } from '../app/ControllerContext';
 import { CHARACTER_DEFINITIONS, characterStats } from '../game/domain/characters';
 import { DIFFICULTY_IDS } from '../game/domain/difficulty';
+import { EMPTY_LEGENDARY_PROGRESS, recordLegendaryRanks } from '../game/domain/legendaryProgress';
 import { ENEMY_DEFINITIONS } from '../game/domain/enemies';
 import { MULTIVERSE_WORLDS } from '../game/domain/multiverseWorlds';
 import { characterLevelFromXp } from '../game/domain/progression';
@@ -14,6 +15,15 @@ import { Modal } from './Modal';
 export function TrophyRoom({ profile }: { profile: PlayerProfile }) {
   const controller = useGameController();
   const records = profile.multiverseRecords;
+  const legendary = recordLegendaryRanks(profile).legendaryProgress ?? EMPTY_LEGENDARY_PROGRESS;
+  const medals = [
+    { name: 'Ábel szerencséje', detail: 'Első Szerencsecsillag felhasználása', earned: legendary.starsUsed >= 1 },
+    { name: 'A szerencse mestere', detail: 'Tíz Szerencsecsillag felhasználása', earned: legendary.starsUsed >= 10 },
+    { name: 'Arany hadvezér', detail: 'Első 10. rangú harcos', earned: legendary.bestRank >= 10, rank: 10 },
+    { name: 'Legendás hadsereg', detail: 'Első 11. rangú harcos', earned: legendary.bestRank >= 11, rank: 11 },
+    { name: 'Mitikus hatalom', detail: 'Első 12. rangú harcos', earned: legendary.bestRank >= 12, rank: 12 },
+    { name: 'Mitikus sereg', detail: '18 védőmezőn 18 mitikus harcos', earned: legendary.mythicArmy, rank: 12 },
+  ];
   const cleared = profile.completedWaves.at(-1) ?? 0;
   const heroes = profile.characters
     .map((unit) => ({
@@ -80,6 +90,16 @@ export function TrophyRoom({ profile }: { profile: PlayerProfile }) {
             </div>
           ))}
         </dl>
+        <h3>Szerencse és legendák</h3>
+        <p>Felhasznált Szerencsecsillagok · {legendary.starsUsed}</p>
+        <ul className="legendary-medals">
+          {medals.map(({ name, detail, earned, rank }) => (
+            <li key={name} data-earned={earned} data-legendary-rank={rank}>
+              <Icon name={earned ? 'trophy' : 'shield'} size={20} />
+              <span><strong>{name}</strong><small>{detail} · {earned ? 'Megszerezve' : 'Még zárva'}</small></span>
+            </li>
+          ))}
+        </ul>
         <h3>Különleges győzelmek · {records?.specialWins.length ?? 0}</h3>
         {records?.specialWins.length ? <p>{records.specialWins.join(', ')}. hullám</p> : null}
         <h3>Legerősebb harcosaid</h3>

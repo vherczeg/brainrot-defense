@@ -1,10 +1,12 @@
 import {
   characterStats,
-  CHARACTER_DEFINITIONS,
   isCharacterTypeId,
+  directPurchaseCost,
+  maxPurchasableRank,
   sellRefund,
 } from '../domain/characters';
 import { defeatComfortCoins, isDifficulty } from '../domain/difficulty';
+import { maxRankForProfile, recordLegendaryRanks } from '../domain/legendaryProgress';
 import {
   EXPANSION_COLUMN_ORDER,
   expansionCellCount,
@@ -31,7 +33,6 @@ import {
   MAX_COINS,
   MAX_DEFEAT_AID_REWARDS,
   MAX_DEFEAT_XP_REWARDS,
-  MAX_MERGE_RANK,
   MAX_NEXT_CHARACTER_ID,
   MAX_UPGRADE_ENTRIES,
   LAST_MULTIVERSE_WAVE,
@@ -203,7 +204,7 @@ export function mergeCharacters(
   if (!source || !target) return fail('not-found');
   if (source.typeId !== target.typeId) return fail('type-mismatch');
   if (source.mergeRank !== target.mergeRank) return fail('rank-mismatch');
-  if (source.mergeRank >= MAX_MERGE_RANK) return fail('max-rank');
+  if (source.mergeRank >= maxRankForProfile(profile)) return fail('max-rank');
 
   const allocation = allocateCharacterId(profile);
   const merged: CharacterInstance = {
@@ -220,14 +221,14 @@ export function mergeCharacters(
     ),
     merged,
   ].sort((a, b) => a.id.localeCompare(b.id, 'en'));
-  const nextProfile = updated(
+  const nextProfile = recordLegendaryRanks(updated(
     {
       ...profile,
       characters,
       nextCharacterId: allocation.nextId,
     },
     now,
-  );
+  ));
   return ok({ profile: nextProfile, merged });
 }
 
@@ -253,10 +254,14 @@ export function purchaseCharacter(
   profile: PlayerProfile,
   typeId: CharacterTypeId,
   now = Date.now(),
+  mergeRank = 1,
 ): Result<PurchaseOutcome> {
   if (!isCharacterTypeId(typeId)) return fail('invalid-character');
-  const definition = CHARACTER_DEFINITIONS[typeId];
-  if (profile.coins < definition.cost) return fail('insufficient-coins');
+  if (!Number.isInteger(mergeRank) || mergeRank < 1 || mergeRank > maxPurchasableRank(profile, typeId)) {
+    return fail('rank-unavailable');
+  }
+  const cost = directPurchaseCost(typeId, mergeRank);
+  if (profile.coins < cost) return fail('insufficient-coins');
   const emptyCell = firstEmptyAlliedCell(profile.characters, profile.expansionCells);
   if (!emptyCell) return fail('board-full');
 
@@ -264,7 +269,7 @@ export function purchaseCharacter(
   const purchased: CharacterInstance = {
     id: allocation.id,
     typeId,
-    mergeRank: 1,
+    mergeRank,
     totalXp: 0,
     col: emptyCell.col,
     row: emptyCell.row,
@@ -272,13 +277,13 @@ export function purchaseCharacter(
   const nextProfile = updated(
     {
       ...profile,
-      coins: profile.coins - definition.cost,
+      coins: profile.coins - cost,
       characters: [...profile.characters, purchased].sort((a, b) => a.id.localeCompare(b.id, 'en')),
       nextCharacterId: allocation.nextId,
     },
     now,
   );
-  return ok({ profile: nextProfile, purchased });
+  return ok({ profile: recordLegendaryRanks(nextProfile), purchased });
 }
 
 export function purchaseExpansion(
@@ -313,7 +318,7 @@ export function sellCharacter(
   return ok({
     profile: updated(
       {
-        ...profile,
+        ...recordLegendaryRanks(profile),
         coins: profile.coins + refund,
         characters,
       },

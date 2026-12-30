@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { xpRequiredForLevel } from '../../src/game/domain/progression';
 import {
-  MAX_MERGE_RANK,
+  CAMPAIGN_MAX_MERGE_RANK,
   type CharacterInstance,
   type CharacterTypeId,
 } from '../../src/game/domain/types';
@@ -61,7 +61,7 @@ for (const kind of [
   }) => {
     test.slow(); // This case opens the inspector ten times on both Playwright devices.
     const levels = [1, 50, 100];
-    const ranks = Array.from({ length: MAX_MERGE_RANK }, (_, index) => ({
+    const ranks = Array.from({ length: CAMPAIGN_MAX_MERGE_RANK }, (_, index) => ({
       id: `unit-${index + 1}`,
       typeId: kind,
       mergeRank: index + 1,

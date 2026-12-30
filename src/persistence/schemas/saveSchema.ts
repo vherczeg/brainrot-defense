@@ -2,12 +2,15 @@ import { isCharacterTypeId } from '../../game/domain/characters';
 import { isCommanderTactic } from '../../game/domain/commanderTactics';
 import { isDifficulty } from '../../game/domain/difficulty';
 import { readMultiverseRecords } from '../../game/domain/multiverseRecords';
+import { maxRankForProfile, type LegendaryProgress } from '../../game/domain/legendaryProgress';
+import { FIRST_STAR_DURATION_MS, isLuckyStarWave, MIN_STAR_WAVE_GAP } from '../../game/domain/luckyStar';
 import { unlockedExpansionColumns, EXPANSION_ROW } from '../../game/domain/grid';
-import { MAX_CHARACTER_XP, MAX_MERGE_RANK } from '../../game/domain/progression';
+import { MAX_CHARACTER_XP } from '../../game/domain/progression';
 import {
   ALLY_ROW_START,
   BOARD_COLS,
   BOARD_ROWS,
+  CAMPAIGN_MAX_MERGE_RANK,
   FIRST_CAMPAIGN_TOTAL_WAVES,
   LAST_MULTIVERSE_WAVE,
   MAX_ARMY_SIZE,
@@ -277,11 +280,11 @@ function parseDefeatCounts(
   return ok(counts);
 }
 
-function parseCharacter(value: unknown): Result<CharacterInstance> {
+function parseCharacter(value: unknown, maxRank: number): Result<CharacterInstance> {
   if (!isRecord(value)) return fail('invalid-import', 'character');
   if (!isSafeId(value.id)) return fail('invalid-import', 'character.id');
   if (!isCharacterTypeId(value.typeId)) return fail('invalid-import', 'character.typeId');
-  if (!isInt(value.mergeRank, 1, MAX_MERGE_RANK)) {
+  if (!isInt(value.mergeRank, 1, maxRank)) {
     return fail('invalid-import', 'character.mergeRank');
   }
   if (!isInt(value.totalXp, 0, MAX_CHARACTER_XP)) {
@@ -310,7 +313,7 @@ function parseLegacyCharacter(value: unknown): Result<LegacyCharacterInstanceV1>
   }
   if (!isSafeId(value.id)) return fail('invalid-import', 'character.id');
   if (!isCharacterTypeId(value.typeId)) return fail('invalid-import', 'character.typeId');
-  if (!isInt(value.level, 1, MAX_MERGE_RANK)) {
+  if (!isInt(value.level, 1, CAMPAIGN_MAX_MERGE_RANK)) {
     return fail('invalid-import', 'character.level');
   }
   if (!isInt(value.col, 0, BOARD_COLS - 1)) {
@@ -355,11 +358,43 @@ function parseCharacterList<T>(
   return ok(characters);
 }
 
+function parseLegendaryProgress(
+  value: unknown,
+  profile: Pick<PlayerProfile, 'profileId' | 'currentWave' | 'lastSavedAt'>,
+): Result<LegendaryProgress | undefined> {
+  if (value === undefined) return ok(undefined);
+  if (!isRecord(value)) return fail('invalid-import', 'legendaryProgress');
+  const { starsUsed, bestRank, mythicArmy, star } = value;
+  const maxStars = 1 + Math.floor(LAST_MULTIVERSE_WAVE / MIN_STAR_WAVE_GAP);
+  if (!isInt(starsUsed, 0, maxStars) ||
+      (bestRank !== 0 && !isInt(bestRank, CAMPAIGN_MAX_MERGE_RANK, maxRankForProfile(profile))) ||
+      typeof mythicArmy !== 'boolean' || (mythicArmy && bestRank !== maxRankForProfile(profile)) ||
+      (mythicArmy && maxRankForProfile(profile) === CAMPAIGN_MAX_MERGE_RANK)) {
+    return fail('invalid-import', 'legendaryProgress.records');
+  }
+  if (star === undefined) return starsUsed === 0
+    ? ok({ starsUsed, bestRank, mythicArmy })
+    : fail('invalid-import', 'legendaryProgress.star');
+  if (!isRecord(star) || !isInt(star.wave, 1, LAST_MULTIVERSE_WAVE) ||
+      !isLuckyStarWave(profile.profileId, star.wave) ||
+      !isInt(star.expiresAt, 1, profile.lastSavedAt + FIRST_STAR_DURATION_MS) ||
+      typeof star.first !== 'boolean' || typeof star.used !== 'boolean' ||
+      (star.used && starsUsed === 0) || (star.first && starsUsed !== Number(star.used))) {
+    return fail('invalid-import', 'legendaryProgress.star');
+  }
+  return ok({ starsUsed, bestRank, mythicArmy, star: {
+    wave: star.wave, expiresAt: star.expiresAt, first: star.first, used: star.used,
+  } });
+}
+
 export function validateProfile(value: unknown): Result<PlayerProfile> {
   if (!isRecord(value)) return fail('invalid-import', 'profile');
   const base = parseBaseProfile(value);
   if (!base.ok) return base;
-  const characters = parseCharacterList(value.characters, parseCharacter, (character) => character);
+  const maxRank = maxRankForProfile(base.value);
+  const characters = parseCharacterList(value.characters, (unit) => parseCharacter(unit, maxRank), (unit) => unit);
+  const legendaryProgress = parseLegendaryProgress(value.legendaryProgress, base.value);
+  if (!legendaryProgress.ok) return legendaryProgress;
   if (!characters.ok) return characters;
   const maxDefeatWave = Math.max(TOTAL_WAVES, base.value.currentWave);
   const defeatXpCounts = parseDefeatCounts(
@@ -390,6 +425,7 @@ export function validateProfile(value: unknown): Result<PlayerProfile> {
     completedWaves: base.value.completedWaves,
     characters: characters.value,
     ...(multiverseRecords ? { multiverseRecords } : {}),
+    ...(legendaryProgress.value ? { legendaryProgress: legendaryProgress.value } : {}),
     defeatXpCounts: defeatXpCounts.value,
     ...(defeatAidCounts.value === undefined ? {} : { defeatAidCounts: defeatAidCounts.value }),
     upgrades: base.value.upgrades,

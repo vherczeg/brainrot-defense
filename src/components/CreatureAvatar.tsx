@@ -24,6 +24,7 @@ export function CreatureAvatar({
       width={size}
       height={size}
       className={className}
+      data-legendary-rank={mergeRank >= 10 ? mergeRank : undefined}
       role={title ? 'img' : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}

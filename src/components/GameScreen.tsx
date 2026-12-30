@@ -4,6 +4,7 @@ import type { AppSnapshot, SaveStatus } from '../app/controller';
 import { formatNumber, t } from '../localization';
 import { playableAlliedCellCount } from '../game/domain/grid';
 import { resolveWave } from '../game/domain/mirrorInvasion';
+import { isLuckyStarWave } from '../game/domain/luckyStar';
 import { AccessiblePlacement } from './AccessiblePlacement';
 import { BattleHud } from './BattleHud';
 import { BossEntrance } from './BossEntrance';
@@ -51,6 +52,12 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
   const displayedWave = phase === 'preparation' ? selectedWave : battle?.waveId ?? selectedWave;
   const wave = resolveWave(profile, displayedWave);
   const prep = controller.getPrepView();
+  const starLane = phase === 'preparation' && snapshot.practiceWaveId === null &&
+    !profile.completedWaves.includes(profile.currentWave) &&
+    isLuckyStarWave(profile.profileId, profile.currentWave);
+  const starOffer = arenaReady ? controller.getLuckyStarOffer() : undefined;
+  const canOfferStar = arenaReady && !snapshot.modal &&
+    profile.characters.some(({ mergeRank }) => mergeRank < prep.maxRank);
   const save = saveLabel(snapshot.saveStatus);
 
   const openSettings = () => {
@@ -216,6 +223,10 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
               controller={controller}
               ready={arenaReady}
               onReady={handleArenaReady}
+              starLane={starLane}
+              canOfferStar={canOfferStar}
+              starOffer={starOffer}
+              selectedId={snapshot.selectedCharacterId}
             />
             {phase === 'battle' && wave && (!wave.multiverse || wave.multiverse.event || wave.multiverse.finale) ? (
               <BossEntrance key={wave.id} wave={wave} battleEnded={battle?.status !== 'running'} />
@@ -226,7 +237,7 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
             <>
               {wave?.multiverse ? <TacticsSelector selected={profile.settings.commanderTactic ?? 'balanced'} /> : null}
               <DifficultySelector difficulty={profile.settings.difficulty} />
-              <AccessiblePlacement prep={prep} selectedId={snapshot.selectedCharacterId} />
+              <AccessiblePlacement prep={prep} selectedId={snapshot.selectedCharacterId} starOffer={starOffer} canOfferStar={starLane && canOfferStar} />
             </>
           ) : null}
 

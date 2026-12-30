@@ -13,11 +13,12 @@ import { CHARACTER_DEFINITIONS, characterStats, sellRefund } from '../src/game/d
 import { nextExpansionCost } from '../src/game/domain/expansion';
 import { emptyAlliedCells } from '../src/game/domain/grid';
 import { resolveWave } from '../src/game/domain/mirrorInvasion';
+import { maxRankForProfile } from '../src/game/domain/legendaryProgress';
 import { characterLevelFromXp } from '../src/game/domain/progression';
 import { createInitialProfile } from '../src/game/domain/state';
 import {
   MAX_CHARACTER_XP,
-  MAX_MERGE_RANK,
+  CAMPAIGN_MAX_MERGE_RANK,
   type CharacterInstance,
   type CharacterTypeId,
   type Difficulty,
@@ -52,6 +53,7 @@ export interface Strategy {
   readonly replayFarm?: ReplayFarm;
   readonly upgradeReserveFactor?: number;
   readonly maxUpgradeLevel?: number;
+  readonly maxMergeRank?: number;
   readonly expectedBlock?: boolean;
   readonly expansion?: { readonly firstWave: number; readonly target: number };
   readonly useWard?: boolean;
@@ -162,7 +164,7 @@ export function maxRankProfile(): PlayerProfile {
     {
       id: 'unit-1',
       typeId: 'laser-crocodile',
-      mergeRank: MAX_MERGE_RANK,
+      mergeRank: CAMPAIGN_MAX_MERGE_RANK,
       totalXp: MAX_CHARACTER_XP,
       col: 0,
       row: 3,
@@ -170,7 +172,7 @@ export function maxRankProfile(): PlayerProfile {
     {
       id: 'unit-2',
       typeId: 'laser-crocodile',
-      mergeRank: MAX_MERGE_RANK,
+      mergeRank: CAMPAIGN_MAX_MERGE_RANK,
       totalXp: MAX_CHARACTER_XP,
       col: 1,
       row: 3,
@@ -178,7 +180,7 @@ export function maxRankProfile(): PlayerProfile {
     {
       id: 'unit-3',
       typeId: 'lightning-scorpion',
-      mergeRank: MAX_MERGE_RANK,
+      mergeRank: CAMPAIGN_MAX_MERGE_RANK,
       totalXp: MAX_CHARACTER_XP,
       col: 2,
       row: 3,
@@ -202,10 +204,11 @@ function profileFor(strategy: Strategy, seed: number): PlayerProfile {
   return startProfile(`sim-${seed}`);
 }
 
-export function pairForMerge(profile: PlayerProfile): readonly [string, string] | null {
+export function pairForMerge(profile: PlayerProfile, rankLimit = maxRankForProfile(profile)): readonly [string, string] | null {
   const groups = new Map<string, string[]>();
+  const maxRank = Math.min(rankLimit, maxRankForProfile(profile));
   for (const character of profile.characters) {
-    if (character.mergeRank >= MAX_MERGE_RANK) continue;
+    if (character.mergeRank >= maxRank) continue;
     const key = `${character.typeId}:${character.mergeRank}`;
     const ids = groups.get(key) ?? [];
     ids.push(character.id);
@@ -222,8 +225,8 @@ export function pairForMerge(profile: PlayerProfile): readonly [string, string] 
   return null;
 }
 
-export function mergeOnce(profile: PlayerProfile): PlayerProfile | null {
-  const pair = pairForMerge(profile);
+export function mergeOnce(profile: PlayerProfile, rankLimit?: number): PlayerProfile | null {
+  const pair = pairForMerge(profile, rankLimit);
   if (!pair) return null;
   const result = mergeCharacters(profile, pair[0], pair[1], 1);
   return result.ok ? result.value.profile : null;
@@ -368,7 +371,7 @@ export function prepareArmy(profile: PlayerProfile, strategy: Strategy): PlayerP
       preferred === 'laser-crocodile' ? 'lightning-scorpion' : 'laser-crocodile';
 
     if (strategy.merge === 'aggressive') {
-      const merged = mergeOnce(current);
+      const merged = mergeOnce(current, strategy.maxMergeRank);
       if (merged) {
         current = merged;
         continue;
@@ -389,7 +392,7 @@ export function prepareArmy(profile: PlayerProfile, strategy: Strategy): PlayerP
     }
 
     if (current.characters.length > minimumArmy) {
-      const merged = mergeOnce(current);
+      const merged = mergeOnce(current, strategy.maxMergeRank);
       if (merged) {
         current = merged;
         continue;

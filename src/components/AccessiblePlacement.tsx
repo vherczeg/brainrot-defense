@@ -1,4 +1,6 @@
+import { useRef, useState } from 'react';
 import { useGameController } from '../app/ControllerContext';
+import type { LuckyStarOffer } from '../game/domain/legendaryProgress';
 import type { PrepView } from '../app/controller';
 import { CHARACTER_DEFINITIONS } from '../game/domain/characters';
 import { cellKey, EXPANSION_ROW } from '../game/domain/grid';
@@ -6,15 +8,23 @@ import { characterLevelFromXp } from '../game/domain/progression';
 import { ALLY_ROW_START, BOARD_COLS } from '../game/domain/types';
 import { t } from '../localization';
 import { CreatureAvatar } from './CreatureAvatar';
+import { AccessibleLuckyStar, useOfferWhenVisible } from './LuckyStarDock';
 
 export function AccessiblePlacement({
   prep,
   selectedId,
+  starOffer,
+  canOfferStar,
 }: {
   prep: PrepView;
   selectedId: string | null;
+  starOffer: LuckyStarOffer | undefined;
+  canOfferStar: boolean;
 }) {
   const controller = useGameController();
+  const [open, setOpen] = useState(false);
+  const starAnchorRef = useRef<HTMLParagraphElement>(null);
+  useOfferWhenVisible(starAnchorRef, open && canOfferStar && !starOffer);
   const moveKeys = new Set(prep.validMoveCells.map((cell) => cellKey(cell.col, cell.row)));
   const mergeKeys = new Set(prep.mergeTargets.map((cell) => cellKey(cell.col, cell.row)));
   const characters = new Map(prep.characters.map((character) => [character.id, character]));
@@ -22,7 +32,7 @@ export function AccessiblePlacement({
   const rows = [ALLY_ROW_START, ALLY_ROW_START + 1, EXPANSION_ROW];
 
   return (
-    <details className="accessible-panel panel" data-testid="accessible-panel">
+    <details className="accessible-panel panel" data-testid="accessible-panel" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="accessible-panel__summary">
         <span className="accessible-panel__icon" aria-hidden="true">
           ⌨
@@ -33,7 +43,7 @@ export function AccessiblePlacement({
         </span>
       </summary>
       <div className="accessible-panel__body">
-        <p className="accessible-panel__hint">{t('accessibilityHint')}</p>
+        <p className="accessible-panel__hint" ref={starAnchorRef}>{t('accessibilityHint')}</p>
 
         <div className="accessible-units" role="group" aria-label={t('armyTitle')}>
           {prep.characters.length === 0 ? (
@@ -75,6 +85,10 @@ export function AccessiblePlacement({
             })
           )}
         </div>
+
+        {starOffer && !starOffer.used ? (
+          <AccessibleLuckyStar key={starOffer.wave} offer={starOffer} selectedId={selectedId} />
+        ) : null}
 
         <div
           className="accessible-grid"

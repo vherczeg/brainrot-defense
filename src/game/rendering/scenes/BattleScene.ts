@@ -7,7 +7,7 @@ import {
   ALLY_ROW_START,
   BOARD_COLS,
   BOARD_ROWS,
-  MAX_MERGE_RANK,
+  CAMPAIGN_MAX_MERGE_RANK,
   type CharacterTypeId,
   type EnemyTypeId,
 } from '../../../game/domain/types';
@@ -90,6 +90,7 @@ const BOARD_WIDTH = BOARD_COLS * CELL;
 const BOARD_HEIGHT = BOARD_ROWS * CELL;
 const GAP = 4;
 const UNIT_FEET_Y = 30;
+const LEGENDARY_COLORS: Readonly<Record<number, number>> = { 10: 0xffd66b, 11: 0x7dd6ff, 12: 0xd7a0ff };
 const SPAWN_PORTAL_X = BOARD_X + BOARD_WIDTH + 32;
 const SPAWN_PORTAL_Y = BOARD_Y + CELL * 0.5;
 const UNIT_EFFECT_SHEETS = [
@@ -226,6 +227,7 @@ export class BattleScene extends Phaser.Scene {
   constructor(
     controller: GameController,
     private readonly onReady: () => void,
+    private readonly isLuckyStarTarget?: (x: number, y: number) => boolean,
   ) {
     super({ key: 'BattleScene' });
     this.controller = controller;
@@ -324,14 +326,20 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointermove', this.handlePointerMove, this);
     this.input.on('pointerup', this.handlePointerUp, this);
     this.input.on('pointerupoutside', this.handlePointerOutside, this);
-    this.input.on('gameout', this.clearPointerState, this);
+    this.input.on('gameout', this.handleGameOut, this);
+    window.addEventListener('pointerup', this.handleLuckyStarDrop, true);
+    window.addEventListener('pointercancel', this.clearPointerStateOnWindow);
+    window.addEventListener('blur', this.clearPointerStateOnWindow);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubscribeClock();
       this.input.off('pointerdown', this.handlePointerDown, this);
       this.input.off('pointermove', this.handlePointerMove, this);
       this.input.off('pointerup', this.handlePointerUp, this);
       this.input.off('pointerupoutside', this.handlePointerOutside, this);
-      this.input.off('gameout', this.clearPointerState, this);
+      this.input.off('gameout', this.handleGameOut, this);
+      window.removeEventListener('pointerup', this.handleLuckyStarDrop, true);
+      window.removeEventListener('pointercancel', this.clearPointerStateOnWindow);
+      window.removeEventListener('blur', this.clearPointerStateOnWindow);
       for (const view of this.unitViews.values()) {
         view.deathCleanup?.();
         view.deathCleanup = null;
@@ -700,7 +708,18 @@ export class BattleScene extends Phaser.Scene {
     art.fillStyle(0x020617, 0.45);
     art.fillEllipse(0, 30, animatedReady ? 84 : 62, 14);
 
-    if (spec.team === 'ally') {
+    const legendary = spec.team === 'ally' ? LEGENDARY_COLORS[spec.mergeRank] : undefined;
+    if (legendary !== undefined) {
+      const aura = this.add.graphics();
+      aura.fillStyle(legendary, 0.21);
+      aura.fillEllipse(0, 27, 97, 32);
+      aura.lineStyle(5, legendary, 0.23);
+      aura.strokeEllipse(0, 27, 99, 34);
+      aura.lineStyle(2.5, legendary, 0.95);
+      aura.strokeEllipse(0, 27, 92, 26);
+      container.add(aura);
+      container.setData('legendaryAura', aura);
+    } else if (spec.team === 'ally') {
       this.drawAllyAura(art, spec.typeId as CharacterTypeId, tier);
     } else if (!options.ghost) {
       art.lineStyle(2, 0xff5a7a, 0.35);
@@ -724,7 +743,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     const badge = this.add.graphics();
-    badge.fillStyle(spec.team === 'enemy' ? 0xffd447 : tier === 8 ? 0xffcf5a : tier === 4 ? 0x9be9d1 : 0xffe6a3, 1);
+    badge.fillStyle(legendary ?? (spec.team === 'enemy' ? 0xffd447 : tier === 8 ? 0xffcf5a : tier === 4 ? 0x9be9d1 : 0xffe6a3), 1);
     badge.fillCircle(28, 24, isBoss ? 17 : 14);
     badge.lineStyle(2, 0x4a2c00, 1);
     badge.strokeCircle(28, 24, isBoss ? 17 : 14);
@@ -740,12 +759,12 @@ export class BattleScene extends Phaser.Scene {
       .setOrigin(0.5);
     container.add(badgeText);
 
-    if (spec.team === 'ally' && spec.mergeRank >= MAX_MERGE_RANK) {
+    if (spec.team === 'ally' && spec.mergeRank >= CAMPAIGN_MAX_MERGE_RANK) {
       const crown = this.add
         .text(0, -48, '★', {
           fontFamily: '"Trebuchet MS", sans-serif',
           fontSize: '20px',
-          color: '#ffe86b',
+          color: `#${(legendary ?? 0xffe86b).toString(16)}`,
         })
         .setOrigin(0.5);
       container.add(crown);
@@ -831,6 +850,8 @@ export class BattleScene extends Phaser.Scene {
     const reduced = this.prefersReducedMotion();
     for (const view of this.unitViews.values()) {
       view.rig?.update(dt, 0, 0, reduced);
+      const aura = view.container.getData('legendaryAura') as Phaser.GameObjects.Graphics | undefined;
+      aura?.setAlpha(reduced ? 1 : 0.86 + Math.sin(time * 0.002 + view.phaseOffset) * 0.12);
       // Grounded units stay visually anchored; only hovering creatures float gently.
       const flying = isFlyingCreature(view.typeId);
       view.container.y =
@@ -939,6 +960,8 @@ export class BattleScene extends Phaser.Scene {
       const y = before.y + deltaY * fraction;
       orderChanged ||= y !== view.lastY;
       view.rig?.update(dt, (x - view.lastX) * CELL, (y - view.lastY) * CELL, reduced);
+      const aura = view.container.getData('legendaryAura') as Phaser.GameObjects.Graphics | undefined;
+      aura?.setAlpha(reduced ? 1 : 0.86 + Math.sin(current.elapsedSec * 2 + view.phaseOffset) * 0.12);
       view.lastX = x;
       view.lastY = y;
       const position = gridToPixel(x, y);
@@ -1513,7 +1536,15 @@ export class BattleScene extends Phaser.Scene {
     const x = cellCenterX(event.col);
     const y = cellCenterY(event.row);
     const reduced = this.prefersReducedMotion();
-    if (event.type === 'merge') {
+    if (event.type === 'star') {
+      const rank = event.mergeRank ?? 2;
+      if (!reduced) {
+        this.spawnRing(x, y, 0xffd353, 86, 560);
+        this.spawnRing(x, y, 0xfff0a2, 54, 350);
+        this.spawnSparkleBurst(x, y, 0xffd353, 15, true);
+      }
+      this.spawnFloatingText(x, y - 53, `${rank - 1}. → ${rank}. RANG!`, '#fff3aa', 22);
+    } else if (event.type === 'merge') {
       if (!reduced) this.spawnRing(x, y, 0xc067ff, 70, 420);
       this.spawnFloatingText(x, y - 50, t('canvasMergeRank', { rank: event.mergeRank ?? 2 }), '#f3ccff', 20);
       if (!reduced) this.spawnSparkleBurst(x, y, 0xc067ff, 10);
@@ -1957,10 +1988,10 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private spawnSparkleBurst(x: number, y: number, color: number, count: number): void {
+  private spawnSparkleBurst(x: number, y: number, color: number, count: number, stars = false): void {
     for (let index = 0; index < count; index += 1) {
       const angle = (Math.PI * 2 * index) / count + Math.random() * 0.4;
-      const spark = this.add.circle(x, y, 3, color, 0.95);
+      const spark = stars ? this.add.star(x, y, 5, 2.8, 6, color, 0.95) : this.add.circle(x, y, 3, color, 0.95);
       this.effectsLayer?.add(spark);
       this.tweens.add({
         targets: spark,
@@ -2075,6 +2106,21 @@ export class BattleScene extends Phaser.Scene {
     this.hoverLayer?.clear();
   }
 
+  private handleLuckyStarDrop = (event: PointerEvent): void => {
+    if (!event.isPrimary || !this.isDragging || !this.draggingId ||
+        !this.isLuckyStarTarget?.(event.clientX, event.clientY)) return;
+    const id = this.draggingId;
+    this.clearDrag();
+    this.controller.useLuckyStar(id);
+  };
+
+  private clearPointerStateOnWindow = (): void => this.clearDrag();
+
+  private handleGameOut(): void {
+    // The star dock sits beside the Phaser canvas, so the drag can cross the canvas edge.
+    if (!this.isDragging || !this.controller.getLuckyStarOffer()) this.clearDrag();
+  }
+
   private clearPointerState(): void {
     this.clearDrag();
   }
@@ -2097,7 +2143,7 @@ export class BattleScene extends Phaser.Scene {
     let color = 0xff5a7a;
     if (isPlayableAlliedCell(cell.col, cell.row, view.expansionCells)) {
       if (!occupant) color = 0x4cff9a;
-      else color = canMergeCharacters(source, occupant) ? 0xc067ff : 0x63d9ff;
+      else color = canMergeCharacters(source, occupant, view.maxRank) ? 0xc067ff : 0x63d9ff;
     }
     g.lineStyle(4, color, 0.95);
     g.strokeRoundedRect(
