@@ -1,4 +1,5 @@
 import { isMultiverseWave } from '../domain/multiverse';
+import type { MultiverseEncounter, WorldRule } from '../domain/multiverseWorlds';
 import type {
   AttackKind,
   BattleStatus,
@@ -105,6 +106,12 @@ export interface BattleUnit {
   readonly summonRemaining: number;
   readonly frozenSec: number;
   readonly enrageIndex: number;
+  readonly regenerationInterrupted?: boolean;
+  readonly worldRules?: readonly WorldRule[];
+  readonly linkedBossId?: string;
+  readonly royalGuard?: boolean;
+  readonly multiverseAlly?: boolean;
+  readonly shieldDownSec?: number;
 }
 
 export interface BattleState {
@@ -118,6 +125,7 @@ export interface BattleState {
   readonly units: readonly BattleUnit[];
   readonly nextSummonId: number;
   readonly guardianExpiresAt?: number;
+  readonly multiverse?: MultiverseEncounter;
 }
 
 export interface BattlePoint {
@@ -125,9 +133,11 @@ export interface BattlePoint {
   readonly y: number;
 }
 
-export type DamageSource = 'attack' | 'poison' | 'spin-aura' | 'thorns' | 'explode';
+export type DamageSource = 'attack' | 'poison' | 'spin-aura' | 'thorns' | 'explode' | 'hazard';
 
 export type BattleEvent =
+  | { readonly type: 'world-hazard'; readonly col: number; readonly row: number; readonly lightning: boolean }
+  | { readonly type: 'world-blink'; readonly from: BattlePoint; readonly to: BattlePoint }
   | {
       readonly type: 'attack';
       readonly attackerId: string;
@@ -150,6 +160,9 @@ export type BattleEvent =
       readonly hp: number;
       readonly maxHp: number;
       readonly at: BattlePoint;
+      readonly effectiveAmount?: number;
+      readonly attackerId?: string;
+      readonly attackKind?: AttackKind;
       readonly source?: DamageSource;
       readonly blocked?: boolean;
       readonly amplified?: boolean;
@@ -181,6 +194,7 @@ export type BattleEvent =
       readonly unitId: string;
       readonly targetId: string;
       readonly amount: number;
+      readonly effectiveAmount?: number;
       readonly hp: number;
       readonly maxHp: number;
       readonly at: BattlePoint;

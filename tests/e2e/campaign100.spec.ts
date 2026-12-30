@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openAccessiblePlacement } from './helpers';
+import { MULTIVERSE_WORLDS } from '../../src/game/domain/multiverseWorlds';
+import { getWaveForProfile } from '../../src/game/domain/waves';
 
 function envelope(profile: Record<string, unknown>) {
   return {
@@ -57,6 +59,110 @@ async function importProfile(
   await page.getByTestId('import-confirm').click();
   await expect(page.getByTestId('battle-button')).toBeVisible();
 }
+
+test('shows the Jungle finale and enters live combat on both screen sizes', async ({ page }, testInfo) => {
+  await importProfile(
+    page,
+    armyProfile({
+      currentWave: 200,
+      unlockedWave: 200,
+      completedWaves: Array.from({ length: 199 }, (_, index) => index + 1),
+    }),
+    testInfo.project.name === 'chromium',
+  );
+
+  await expect(page.getByRole('heading', { name: /A Méregszív ostroma/, level: 1 })).toBeVisible();
+  await expect(page.getByText(/Világfinálé · A Dzsungel Méregszíve/)).toBeVisible();
+  await expect(page.getByText(/megszakítja a következő regenerációt/)).toBeVisible();
+  await page.getByTestId('battle-button').click();
+  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.getByText(/csata folyamatban van/i)).toBeVisible();
+});
+
+for (const world of MULTIVERSE_WORLDS) {
+  test(`plays ${world.nameHu} with the world rules and selected tactic`, async ({ page }, testInfo) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const wave = world.start;
+    await importProfile(page, armyProfile({
+      currentWave: wave, unlockedWave: wave,
+      completedWaves: Array.from({ length: wave - 1 }, (_, index) => index + 1),
+      settings: { soundEnabled: false, reducedMotion: true, battleSpeed: 3, difficulty: 'normal' },
+    }), testInfo.project.name === 'chromium');
+
+    await expect(page.locator(`[data-world="${world.id}"] canvas`)).toBeVisible();
+    await expect(page.getByTestId('tactic-balanced')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('tactic-defensive').click();
+    await expect(page.getByTestId('tactic-defensive')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('battle-button').click();
+    await expect(page.getByTestId('battle-time')).toHaveText(/^Idő (?:[89]|\d{2,}),\d s$/, { timeout: 15_000 });
+    expect(errors).toEqual([]);
+
+    await page.locator('.battle-live-bar').getByRole('button', { name: 'Feladás' }).click();
+    await page.getByTestId('surrender-confirm').click();
+    await expect(page.getByTestId('tactic-defensive')).toHaveAttribute('aria-pressed', 'true');
+    if (wave === 101) {
+      await page.reload();
+      await page.getByTestId('menu-continue').click();
+      await expect(page.getByTestId('tactic-defensive')).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
+}
+
+test('announces the same special event and deadline after reload', async ({ page }, testInfo) => {
+  const wave = Array.from({ length: 100 }, (_, index) => getWaveForProfile('campaign100-e2e', 101 + index))
+    .find((entry) => entry?.multiverse?.event === 'sprint')!;
+  await importProfile(page, armyProfile({
+    currentWave: wave.id, unlockedWave: wave.id,
+    completedWaves: Array.from({ length: wave.id - 1 }, (_, index) => index + 1),
+  }), testInfo.project.name === 'chromium');
+  const event = page.getByTestId('multiverse-event');
+  await expect(event).toContainText('Verseny az idővel');
+  await expect(event).toContainText('100 másodpercen belül');
+  const preview = await event.textContent();
+  await page.reload();
+  await page.getByTestId('menu-continue').click();
+  await expect(event).toHaveText(preview!);
+  await page.getByTestId('battle-button').click();
+  await expect(page.getByText(/^Hátravan [0-9]+ s$/)).toBeVisible();
+});
+
+test('saves a Jungle trophy and exposes it in the main menu', async ({ page }, testInfo) => {
+  await importProfile(page, armyProfile({
+    currentWave: 200, unlockedWave: 200,
+    completedWaves: Array.from({ length: 199 }, (_, index) => index + 1),
+    upgrades: { 'army-attack': 25, 'army-hp': 25 },
+    settings: { soundEnabled: false, reducedMotion: true, battleSpeed: 3, difficulty: 'normal' },
+  }), testInfo.project.name === 'chromium');
+  await page.getByTestId('battle-button').click();
+  const result = page.getByTestId('result-overlay');
+  await expect(result.getByTestId('world-trophy')).toContainText('A Dzsungel Méregszíve', { timeout: 35_000 });
+  await expect(result.locator('[data-victory-tier]')).toHaveAttribute('data-victory-tier', 'finale');
+  await expect(result.locator('[data-victory-tier]')).toHaveAttribute('data-celebrating', 'false');
+  await result.getByTestId('result-menu').click();
+  await page.reload();
+  await page.getByTestId('menu-trophies').click();
+  const room = page.getByTestId('trophy-room');
+  await expect(room.locator('[data-earned="true"]')).toContainText('A Dzsungel Méregszíve');
+  await expect(room.getByText('200. hullám', { exact: true })).toBeVisible();
+  await expect(room.getByRole('heading', { name: /Legyőzött Multiverzum-bossok · [1-9]/ })).toBeVisible();
+});
+
+test('explains a real Multiverse defeat and keeps the defeat reward', async ({ page }, testInfo) => {
+  await importProfile(page, armyProfile({
+    currentWave: 301, unlockedWave: 301,
+    completedWaves: Array.from({ length: 300 }, (_, index) => index + 1),
+    upgrades: {},
+    nextCharacterId: 2,
+    characters: [{ id: 'unit-1', typeId: 'laser-crocodile', mergeRank: 1, totalXp: 0, col: 2, row: 3 }],
+    settings: { soundEnabled: false, reducedMotion: true, battleSpeed: 3, difficulty: 'normal' },
+  }), testInfo.project.name === 'chromium');
+  await page.getByTestId('battle-button').click();
+  const result = page.getByTestId('result-overlay');
+  await expect(result.getByTestId('defeat-analysis')).toContainText('Első elesett védő');
+  await expect(result.getByTestId('defeat-analysis')).toContainText('Lézer Krokodil');
+  await expect(result.getByTestId('result-defeat-gold')).toBeVisible();
+});
 
 test('shows all four difficulty options in the selector', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'Desktop UI verification');

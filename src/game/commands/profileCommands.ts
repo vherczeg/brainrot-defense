@@ -571,6 +571,7 @@ export function updateSettings(
   const difficulty: Difficulty = isDifficulty(settings.difficulty)
     ? settings.difficulty
     : profile.settings.difficulty;
+  const commanderTactic = settings.commanderTactic ?? profile.settings.commanderTactic;
   const requestedVolume = settings.soundVolume;
   const soundVolume =
     requestedVolume !== undefined && Number.isFinite(requestedVolume)
@@ -585,6 +586,7 @@ export function updateSettings(
         reducedMotion: settings.reducedMotion ?? profile.settings.reducedMotion,
         battleSpeed,
         difficulty,
+        ...(commanderTactic ? { commanderTactic } : {}),
       },
     },
     now,

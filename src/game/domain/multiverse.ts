@@ -1,4 +1,5 @@
-import { ENEMY_DEFINITIONS, MAX_ENEMY_LEVEL } from './enemies';
+import { ENEMY_DEFINITIONS, MAX_ENEMY_LEVEL, enemyStats } from './enemies';
+import { eventForWave, worldForWave, type WorldRule } from './multiverseWorlds';
 import {
   ALLY_ROW_START,
   BOARD_COLS,
@@ -93,14 +94,20 @@ function levelForHp(typeId: EnemyTypeId, targetHp: number): number {
   return Math.min(MAX_ENEMY_LEVEL, Math.max(1, level));
 }
 
-function chooseBosses(count: number, random: () => number): EnemyTypeId[] {
-  const pool = [...BOSS_POOL];
+function chooseBosses(
+  count: number,
+  random: () => number,
+  featured: readonly EnemyTypeId[] = [],
+  allowSupport = true,
+): EnemyTypeId[] {
+  const pool = BOSS_POOL.filter((typeId) => !featured.includes(typeId) && (allowSupport || !isSupport(typeId)));
+  const priority = [...featured];
   const bosses: EnemyTypeId[] = [];
   let support = false;
   let summoner = false;
   let controller = false;
-  while (bosses.length < count && pool.length > 0) {
-    const next = draw(pool, random)!;
+  while (bosses.length < count && (pool.length > 0 || priority.length > 0)) {
+    const next = priority.shift() ?? draw(pool, random)!;
     const abilities = ENEMY_DEFINITIONS[next].abilities;
     const controls = controlsArmy(next);
     if ((support && isSupport(next)) || (summoner && abilities?.summon) || (controller && controls))
@@ -151,7 +158,34 @@ export function multiverseWaveForProfile(profileId: string, waveId: number): Wav
   const maxBosses = Math.min(enemyCount - 1, 5 + additionalEnemies);
   const minBosses = Math.max(2, maxBosses - 5);
   const bossCount = openingCount ?? minBosses + Math.floor(countRoll * (maxBosses - minBosses + 1));
-  const bossTypes = finale ? [...FINALE_BOSSES, ...FINALE_BOSSES] : chooseBosses(bossCount, random);
+  const world = worldForWave(waveId);
+  const event = world && eventForWave(world, waveId, (id) => randomSequence(profileId, id)());
+  const worldFinale = waveId === world?.end;
+  const variation = randomSequence(profileId, waveId + 1000);
+  const challenge = Math.floor(variation() * (world?.rules.length ?? 1));
+  const selectedRules = world?.id === 'chaos'
+    ? [world.rules[challenge]!, world.rules[(challenge + 3) % world.rules.length]!]
+    : world?.id === 'end' && !finale ? [world.rules[challenge]!] : world?.rules ?? [];
+  const rules = new Set<WorldRule>(selectedRules);
+  if (event === 'twins') rules.add('links');
+  if (event === 'healers') rules.add('growth');
+  const featured = world && worldFinale
+    ? world.bosses
+    : event === 'twins'
+      ? ['chaos-twin-warrior', 'chaos-twin-healer'] as const
+      : world && offset >= OPENING_BOSS_COUNTS.length && event !== 'healers'
+      ? [world.bosses[Math.floor(random() * world.bosses.length)]!]
+      : [];
+  const bossTypes = finale
+    ? [...FINALE_BOSSES, ...FINALE_BOSSES]
+    : event === 'titan'
+      ? [world!.bosses.find((id) => !ENEMY_DEFINITIONS[id].abilities?.summon) ?? 'mega-brainrot-gorilla']
+      : chooseBosses(
+          event === 'sprint' ? Math.min(3, bossCount) : worldFinale ? Math.max(3, bossCount) : bossCount,
+          random,
+          featured,
+          event !== 'healers',
+        );
 
   // The added bosses use their full individual strength. Retain the levels of returning
   // bosses from the original formation, whose health was sometimes already higher.
@@ -169,7 +203,8 @@ export function multiverseWaveForProfile(profileId: string, waveId: number): Wav
           (previousIndex === 0 ? 1.25 : 0.94) *
           (1 - 0.5 * definition.armor)
         : 0;
-    const level = levelForHp(typeId, Math.max(individualHp, existingHp));
+    const targetHp = event === 'titan' ? fullStrengthHp * 3.8 : Math.max(individualHp, existingHp);
+    const level = levelForHp(typeId, targetHp);
     return {
       typeId,
       level,
@@ -178,15 +213,19 @@ export function multiverseWaveForProfile(profileId: string, waveId: number): Wav
     };
   });
 
-  if (!finale) {
+  if (!finale && event !== 'titan') {
     const occupied = new Set(enemies.map(({ col, row }) => row * BOARD_COLS + col));
     const cells = Array.from({ length: ENEMY_CELLS }, (_, index) => index).filter(
       (index) => !occupied.has(index),
     );
     const pool = REGULAR_POOL.filter((typeId) => !isSupport(typeId) || !bossTypes.some(isSupport));
+    const formationSize = event === 'sprint' ? Math.min(8, enemyCount) : enemyCount;
     let regularSupport = false;
-    while (enemies.length < enemyCount) {
-      const typeId = draw(pool, random);
+    while (enemies.length < formationSize) {
+      const mushroomIndex = event === 'healers' && enemies.length === bossTypes.length
+        ? pool.indexOf('healer-mushroom')
+        : -1;
+      const typeId = mushroomIndex >= 0 ? pool.splice(mushroomIndex, 1)[0] : draw(pool, random);
       if (!typeId) throw new Error('Insufficient eligible Multiverse enemies');
       if (regularSupport && isSupport(typeId)) continue;
       const front = cells.filter((cell) => cell >= (ALLY_ROW_START - 1) * BOARD_COLS);
@@ -205,9 +244,34 @@ export function multiverseWaveForProfile(profileId: string, waveId: number): Wav
     }
   }
 
+  const combinedBossHp = enemies.slice(0, bossTypes.length)
+    .reduce((sum, { typeId, level }) => sum + enemyStats(typeId, level).maxHp, 0);
+  const challengeFactor = finale ? 1.27 : worldFinale ? 1.18
+    : event === 'titan' ? 1.03 + progress * 0.3
+    : event === 'twins' || event === 'guard' || event === 'storm' ? 1.12 + progress * 0.16 : 1;
+  const hpBudget = (92_000 + 440_000 * progress ** 0.93) * challengeFactor;
+  const bossHpFactor = Math.min(1, hpBudget / combinedBossHp);
+  const abilityLoad = bossTypes.filter((id) => {
+    const abilities = ENEMY_DEFINITIONS[id].abilities;
+    return abilities?.poison || abilities?.enrage || abilities?.stun;
+  }).length;
+  const bossAttackFactor = Math.min(1, (4.2 + progress * 2.8) / (bossTypes.length + abilityLoad * 0.16)) *
+    (0.71 + progress * 0.08) * (event === 'titan' ? 0.79 : 1);
+
   return {
     id: waveId,
-    nameHu: finale ? 'A Multiverzum fináléja' : 'Szuper Boss Multiverzum',
+    nameHu: finale ? 'A Multiverzum fináléja' : worldFinale ? world.finaleHu : world?.nameHu ?? 'Szuper Boss Multiverzum',
+    ...(world ? {
+      multiverse: {
+        world,
+        finale: worldFinale,
+        rules: [...rules],
+        bossHpFactor,
+        bossAttackFactor,
+        ...(event ? { event } : {}),
+        ...(event === 'sprint' ? { timeLimitSec: waveId < 401 ? 100 : waveId < 701 ? 75 : 65 } : {}),
+      },
+    } : {}),
     descriptionHu: finale
       ? 'Kilenc főbosszpár foglalja el mind a 18 ellenséges mezőt.'
       : `${bossTypes.length} főellenfél és ${enemies.length - bossTypes.length} kísérő vár az arénában.`,

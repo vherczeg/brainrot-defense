@@ -1,5 +1,7 @@
 import { isCharacterTypeId } from '../../game/domain/characters';
+import { isCommanderTactic } from '../../game/domain/commanderTactics';
 import { isDifficulty } from '../../game/domain/difficulty';
+import { readMultiverseRecords } from '../../game/domain/multiverseRecords';
 import { unlockedExpansionColumns, EXPANSION_ROW } from '../../game/domain/grid';
 import { MAX_CHARACTER_XP, MAX_MERGE_RANK } from '../../game/domain/progression';
 import {
@@ -123,6 +125,7 @@ function parseSettings(value: unknown): Result<GameSettings> {
     reducedMotion: value.reducedMotion,
     battleSpeed,
     difficulty: (rawDifficulty ?? 'normal') as Difficulty,
+    ...(isCommanderTactic(value.commanderTactic) ? { commanderTactic: value.commanderTactic } : {}),
   });
 }
 
@@ -370,6 +373,7 @@ export function validateProfile(value: unknown): Result<PlayerProfile> {
           value.defeatAidCounts, 'defeatAidCounts', MAX_DEFEAT_AID_REWARDS, maxDefeatWave,
         );
   if (!defeatAidCounts.ok) return defeatAidCounts;
+  const multiverseRecords = readMultiverseRecords(value.multiverseRecords, base.value.completedWaves);
   // A unit may only occupy a third-row cell that the profile has actually purchased.
   const unlockedColumns = unlockedExpansionColumns(base.value.expansionCells);
   for (const character of characters.value) {
@@ -385,6 +389,7 @@ export function validateProfile(value: unknown): Result<PlayerProfile> {
     unlockedWave: base.value.unlockedWave,
     completedWaves: base.value.completedWaves,
     characters: characters.value,
+    ...(multiverseRecords ? { multiverseRecords } : {}),
     defeatXpCounts: defeatXpCounts.value,
     ...(defeatAidCounts.value === undefined ? {} : { defeatAidCounts: defeatAidCounts.value }),
     upgrades: base.value.upgrades,

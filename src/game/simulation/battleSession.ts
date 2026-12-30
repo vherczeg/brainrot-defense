@@ -1,4 +1,5 @@
 import { raiseGuardianWard, stepBattle } from './battle';
+import { BattleRecorder } from './battleReport';
 import { FIXED_TICK_SECONDS, type BattleEvent, type BattleState } from './types';
 import type { BattleSpeed } from '../domain/types';
 
@@ -17,15 +18,21 @@ export class BattleSession {
   private speed: BattleSpeed;
   private paused = false;
   private pendingEvents: BattleEvent[] = [];
+  private readonly recorder: BattleRecorder | undefined;
 
   constructor(initialState: BattleState, speed: BattleSpeed = 1) {
     this.state = initialState;
+    this.recorder = initialState.multiverse ? new BattleRecorder() : undefined;
     this.previous = initialState;
     this.speed = speed;
   }
 
   getState(): BattleState {
     return this.state;
+  }
+
+  getReport() {
+    return this.recorder?.summarize(this.state);
   }
 
   getRenderFrame(): BattleRenderFrame {
@@ -83,6 +90,7 @@ export class BattleSession {
       const result = stepBattle(this.state);
       this.state = result.state;
       this.pendingEvents.push(...result.events);
+      this.recorder?.record(this.state, result.events);
       this.accumulator -= FIXED_TICK_SECONDS;
       if (this.state.status !== 'running') {
         this.accumulator = 0;

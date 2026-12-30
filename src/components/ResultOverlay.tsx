@@ -8,6 +8,7 @@ import { MAX_DEFEAT_AID_REWARDS, TOTAL_WAVES } from '../game/domain/types';
 import { getWaveForProfile } from '../game/domain/waves';
 import { difficultyLabel, formatNumber, t } from '../localization';
 import { CreatureAvatar } from './CreatureAvatar';
+import { DefeatAnalysis } from './DefeatAnalysis';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { AwardedXp, FlyingCoins, VictoryEffects } from './VictoryEffects';
@@ -32,13 +33,15 @@ export function ResultOverlay({
   const bosses = encounterBosses(wave);
   const finale = result.completedAllWaves && !result.persistenceError;
   const campaignFinale = finale && result.waveId === TOTAL_WAVES;
+  const worldFinale = victory && !result.persistenceError && result.firstCompletion && wave?.multiverse?.finale;
+  const majorVictory = wave?.multiverse ? Boolean(wave.multiverse.event) : wave?.isBossWave;
   const tier =
     victory && !result.persistenceError
-      ? finale
+      ? finale || worldFinale
         ? 'finale'
-        : wave?.isBossWave
+        : majorVictory
           ? 'boss'
-          : bosses.length
+          : !wave?.multiverse && bosses.length
             ? 'surprise'
             : 'normal'
       : undefined;
@@ -63,10 +66,10 @@ export function ResultOverlay({
         if (document.activeElement === skipButton.current) nextButton.current?.focus();
         setFinished(true);
       },
-      finale ? 2600 : bossVictory ? 2050 : 1250,
+      finale || worldFinale ? 2600 : bossVictory ? 2050 : 900,
     );
     return () => window.clearTimeout(timer);
-  }, [bossVictory, finale, celebrating]);
+  }, [bossVictory, finale, worldFinale, celebrating]);
   const skipCelebration = () => {
     nextButton.current?.focus();
     setFinished(true);
@@ -108,7 +111,7 @@ export function ResultOverlay({
               {victory
                 ? finale
                   ? t(campaignFinale ? 'resultAllWaves' : 'multiverseVictory')
-                  : t('resultWaveCleared', { wave: result.waveId })
+                  : worldFinale && wave?.multiverse ? wave.multiverse.world.finaleHu : t('resultWaveCleared', { wave: result.waveId })
                 : t('resultDefeat')}
             </h3>
             <p className="result-hint">
@@ -122,17 +125,23 @@ export function ResultOverlay({
         </div>
 
         {bossVictory ? (
-          <VictoryEffects bosses={bosses} bossCount={encounterBossCount(wave)} finale={finale} active={celebrating} />
+          <VictoryEffects bosses={bosses} bossCount={encounterBossCount(wave)} finale={Boolean(finale || worldFinale)} active={celebrating} />
+        ) : null}
+        {worldFinale && wave?.multiverse ? (
+          <p className="result-world-trophy" data-testid="world-trophy">
+            <Icon name="trophy" size={24} /> Megszerezted · {wave.multiverse.world.trophyHu}
+          </p>
         ) : null}
         {bossVictory && result.firstBossVictory ? (
           <p className="result-first-boss" data-testid="result-first-boss">
             <Icon name="trophy" size={17} /> {t('resultFirstBossVictory')}
           </p>
         ) : null}
+        {!victory && result.battleReport ? <DefeatAnalysis report={result.battleReport} /> : null}
         {!victory ? (
           <div className="result-defeat-advice">
             <p>{t('resultEnemiesRemaining', { enemies: result.enemiesAlive })}</p>
-            <p>
+            {!result.battleReport ? <p>
               {t(
                 bosses.length && (result.rosterSize < 4 || result.enemiesAlive > 2)
                   ? 'resultBossDefeatAdvice'
@@ -140,7 +149,7 @@ export function ResultOverlay({
                     ? 'resultCloseDefeatAdvice'
                     : 'resultFormationDefeatAdvice',
               )}
-            </p>
+            </p> : null}
             {!result.persistenceError && result.defeatXpCount >= 2 && easierDifficulty ? (
               <p data-testid="result-defeat-difficulty-tip">
                 <strong>

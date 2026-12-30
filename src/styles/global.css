@@ -1404,6 +1404,174 @@ ol {
   padding: 17px;
 }
 
+.enemy-stack__advice {
+  display: block;
+  line-height: 1.35;
+  color: #b6c3e1;
+}
+
+.victory-fireworks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.victory-fireworks > div {
+  position: absolute;
+  left: var(--burst-x);
+  top: var(--burst-y);
+}
+
+.victory-fireworks i {
+  position: absolute;
+  width: 0.32rem;
+  height: 0.32rem;
+  border-radius: 50%;
+  background: var(--burst-color);
+  box-shadow: 0 0 0.6rem var(--burst-color);
+  opacity: 0;
+  animation: world-firework 1.05s var(--burst-delay) ease-out both;
+}
+
+@keyframes world-firework {
+  13% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--burst-angle)) translateX(5rem); }
+}
+
+.result-defeat-analysis, .trophy-records {
+  border: 1px solid #3c4766;
+  border-radius: 0.85rem;
+  padding: 1rem;
+  background: #101a2d;
+}
+
+.result-defeat-analysis h4, .trophy-records h3 {
+  margin: 0 0 0.6em;
+}
+
+.result-defeat-analysis dl, .trophy-records dl {
+  margin: 0 0 1rem;
+}
+
+.result-defeat-analysis dl > div, .trophy-records dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 1rem;
+  padding: 0.28rem 0;
+}
+
+.result-defeat-analysis dd, .trophy-records dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.trophy-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.trophy-heading p, .trophy-world h3, .trophy-world p {
+  margin: 0;
+}
+
+.trophy-worlds, .trophy-roster {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  margin-bottom: 1rem;
+}
+
+.trophy-world, .trophy-roster > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid #364867;
+  border-radius: 0.7rem;
+  background: #152034;
+}
+
+.trophy-world[data-earned='true'] {
+  border-color: var(--trophy-color);
+  background: color-mix(in srgb, var(--trophy-color) 13%, #111a2c);
+}
+
+.trophy-world[data-earned='true'] strong, .trophy-world[data-earned='true'] svg {
+  color: var(--trophy-color);
+}
+
+.trophy-world small, .trophy-roster small {
+  display: block;
+  color: #aab9dd;
+}
+
+.trophy-roster > div {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.result-world-trophy {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem;
+  margin: 0;
+  border: 1px solid #c5a95b;
+  border-radius: 0.75rem;
+  background: #42351f;
+  color: #ffe4a3;
+  font-weight: 700;
+}
+
+.tactics-panel {
+  padding: 1rem;
+}
+
+.tactics-options {
+  display: grid;
+  gap: 0.55rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  margin-top: 0.75rem;
+}
+
+.tactics-options .button {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.65rem;
+  text-align: left;
+  justify-content: start;
+  white-space: normal;
+}
+
+.tactics-options button[aria-pressed='true'] {
+  border-color: #75deb2;
+  background: #193b41;
+  color: #b6ffe0;
+}
+
+.world-warning {
+  padding: 0.6rem 0.8rem;
+  margin: 0.6rem 0;
+  border: 1px solid var(--border, #334655);
+  border-radius: 0.75rem;
+  background: #101a29;
+}
+
+.world-warning p {
+  margin: 0.3rem 0;
+}
+
+.world-warning p + p {
+  border-top: 1px solid #334655;
+  padding-top: 0.4rem;
+}
+
 .wave-preview__description {
   margin: 9px 0 13px;
   color: var(--muted);

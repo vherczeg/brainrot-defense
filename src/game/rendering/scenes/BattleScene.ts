@@ -26,6 +26,7 @@ import { isFlyingCreature } from '../creatureArt';
 import { drawCreatureArtToGraphics } from '../creatureArtPhaser';
 import { CreatureRig } from '../creatureRig';
 import { arenaForWave, DEFAULT_ARENA, preloadDefinitiveArenas } from '../definitiveArena';
+import { worldForWave } from '../../domain/multiverseWorlds';
 import {
   definitiveAppearance,
   DEFINITIVE_ORIGIN,
@@ -201,6 +202,8 @@ export class BattleScene extends Phaser.Scene {
   private terrainLayer: Phaser.GameObjects.Container | null = null;
   private arena: Phaser.GameObjects.Image | null = null;
   private arenaWave = 0;
+  private atmosphere: Phaser.GameObjects.Graphics | undefined;
+  private worldLinks: Phaser.GameObjects.Graphics | undefined;
   private portalLayer: Phaser.GameObjects.Container | null = null;
   private staticBoard: Phaser.GameObjects.Graphics | null = null;
   private expansionLayer: Phaser.GameObjects.Graphics | null = null;
@@ -268,6 +271,7 @@ export class BattleScene extends Phaser.Scene {
     this.expansionLayer = this.add.graphics();
     this.drawExpansion();
     this.groundEffectsLayer = this.add.container(0, 0);
+    this.worldLinks = this.add.graphics();
     this.highlightLayer = this.add.graphics();
     this.hoverLayer = this.add.graphics();
     this.previewLayer = this.add.container(0, 0);
@@ -347,12 +351,22 @@ export class BattleScene extends Phaser.Scene {
       if (this.arena && this.textures.exists(texture)) {
         this.arena.setTexture(texture).setDisplaySize(SCENE_WIDTH, SCENE_HEIGHT).setTint(tint);
       }
+      const world = worldForWave(wave);
+      this.atmosphere?.clear();
+      if (world && this.atmosphere) {
+        const color = Number.parseInt(world.color.slice(1), 16);
+        this.atmosphere.fillGradientStyle(color, color, color, color, 0.18, 0.10, 0, 0);
+        this.atmosphere.fillRect(0, 0, SCENE_WIDTH, 120);
+        this.atmosphere.lineStyle(3, color, 0.32);
+        this.atmosphere.strokeRoundedRect(2, 2, SCENE_WIDTH - 4, SCENE_HEIGHT - 4, 22);
+      }
     }
     const desiredMode: Mode = snapshot.phase === 'preparation' ? 'prep' : 'battle';
     if (desiredMode !== this.mode) {
       this.mode = desiredMode;
       this.clearPointerState();
       if (desiredMode === 'prep') {
+        this.worldLinks?.clear();
         this.renderPrep(true);
       } else {
         this.prepareBattle();
@@ -392,6 +406,8 @@ export class BattleScene extends Phaser.Scene {
         .setOrigin(0)
         .setDisplaySize(SCENE_WIDTH, SCENE_HEIGHT);
       layer.add(this.arena);
+      this.atmosphere = this.add.graphics();
+      layer.add(this.atmosphere);
       return;
     }
     const size = CELL - GAP * 2;
@@ -841,6 +857,18 @@ export class BattleScene extends Phaser.Scene {
     const frame = this.controller.getBattleRenderFrame();
     if (!frame) return;
     this.syncBattleState(frame, dt);
+    const links = this.worldLinks;
+    links?.clear();
+    if (links && frame.current.multiverse) {
+      links.lineStyle(2, 0xd8aaff, 0.43);
+      for (const unit of frame.current.units) {
+        if (!unit.alive || !unit.linkedBossId || unit.id >= unit.linkedBossId) continue;
+        const partner = this.unitViews.get(unit.linkedBossId);
+        const first = this.unitViews.get(unit.id);
+        if (!first?.alive || !partner?.alive) continue;
+        links.lineBetween(first.container.x, first.container.y, partner.container.x, partner.container.y);
+      }
+    }
     for (const event of events) this.playBattleEvent(event);
   }
 
@@ -1178,7 +1206,7 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private playBattleEvent(event: BattleEvent): void {
+  private playBattleEvent(event: BattleEvent, released = false): void {
     const reduced = this.prefersReducedMotion();
     switch (event.type) {
       case 'attack': {
@@ -1187,7 +1215,9 @@ export class BattleScene extends Phaser.Scene {
         const attacker = this.unitViews.get(event.attackerId);
         attacker?.rig?.act(event.kind === 'poison' ? 'poison' : 'attack', to.px - from.px);
         if (!reduced && event.kind !== 'laser' && event.kind !== 'lightning') {
-          this.spawnAttackLink(from, to, attackLinkColor(event.kind));
+          this.time.delayedCall(150, () => {
+            if (this.mode === 'battle') this.spawnAttackLink(from, to, attackLinkColor(event.kind));
+          });
         }
         if (event.kind === 'laser') {
           if (!reduced) {
@@ -1221,7 +1251,9 @@ export class BattleScene extends Phaser.Scene {
         } else if (event.kind === 'boss-smash') {
           if (!reduced) {
             this.spawnOneShotEffect(from, MEGA_BRAINROT_GORILLA_EFFECTS.charge, 96);
-            this.spawnOneShotEffect(to, MEGA_BRAINROT_GORILLA_EFFECTS.groundSlam, 128);
+            this.time.delayedCall(170, () => {
+              if (this.mode === 'battle') this.spawnOneShotEffect(to, MEGA_BRAINROT_GORILLA_EFFECTS.groundSlam, 128);
+            });
           }
           this.controller.playSound('hit');
         } else {
@@ -1234,7 +1266,9 @@ export class BattleScene extends Phaser.Scene {
                   : attacker?.typeId === 'green-venom-falcon'
                     ? 0x7dff5a
                     : 0xffa35a;
-            this.spawnImpact(to, impactColor);
+            this.time.delayedCall(170, () => {
+              if (this.mode === 'battle') this.spawnImpact(to, impactColor);
+            });
             if (attacker?.typeId === ARMORED_SNAIL_ENEMY_ID) {
               this.spawnOneShotEffect(to, ARMORED_SNAIL_EFFECTS.slimeSplash, 76, {
                 ground: true,
@@ -1261,6 +1295,13 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'damage': {
+        if (!reduced && !released && event.attackKind) {
+          const delay = event.attackKind === 'lightning' ? 160 : 170;
+          this.time.delayedCall(delay, () => {
+            if (this.mode === 'battle') this.playBattleEvent(event, true);
+          });
+          break;
+        }
         const at = gridToPixel(event.at.x, event.at.y);
         const view = this.unitViews.get(event.unitId);
         if (event.blocked) {
@@ -1277,7 +1318,7 @@ export class BattleScene extends Phaser.Scene {
                 : undefined;
         const strong = event.source === 'attack' &&
           (event.amplified || event.amount >= Math.max(20, event.maxHp * 0.28));
-        this.spawnDamageText(at, event.amount, reduced, damageColor, strong);
+        this.spawnDamageText(at, event.effectiveAmount ?? event.amount, reduced, damageColor, strong);
         if (event.amplified && !reduced) {
           this.spawnRing(at.px, at.py, 0xffda71, 34, 290);
         }
@@ -1341,9 +1382,35 @@ export class BattleScene extends Phaser.Scene {
         }
         break;
       }
+      case 'world-hazard': {
+        const { px, py } = gridToPixel(event.col + 0.5, event.row + 0.5);
+        const color = event.lightning ? 0x80eaff : 0xff9757;
+        const tile = this.add.rectangle(px, py, CELL - 5, CELL - 5, color, 0.26)
+          .setStrokeStyle(3, color, 0.95);
+        this.groundEffectsLayer?.add(tile);
+        this.time.delayedCall(2000, () => {
+          if (!tile.active) return;
+          tile.destroy();
+          if (!reduced && this.controller.getSnapshot().phase === 'battle' &&
+              this.controller.getSnapshot().battle?.status === 'running') {
+            this.spawnRing(px, py, color, CELL / 2, 240);
+          }
+        });
+        break;
+      }
+      case 'world-blink': {
+        const to = gridToPixel(event.to.x, event.to.y);
+        this.spawnFloatingText(to.px, to.py - 38, 'Árnyugrás', '#d8aaff', 13);
+        if (!reduced) {
+          const from = gridToPixel(event.from.x, event.from.y);
+          this.spawnRing(from.px, from.py, 0xbd82ee, 34, 260);
+          this.spawnRing(to.px, to.py, 0xbd82ee, 52, 420);
+        }
+        break;
+      }
       case 'heal': {
         const at = gridToPixel(event.at.x, event.at.y);
-        this.spawnFloatingText(at.px, at.py - 34, `+${event.amount}`, '#8bffa8', 15);
+        this.spawnFloatingText(at.px, at.py - 34, `+${event.effectiveAmount ?? event.amount}`, '#8bffa8', 15);
         if (!reduced) this.spawnDotBurst(at, 0x8bffa8, 5);
         break;
       }
@@ -1420,16 +1487,16 @@ export class BattleScene extends Phaser.Scene {
             30,
           );
           if (!reduced) {
-            const bosses = this.controller.getBattleState()?.units.filter(({ isBoss }) => isBoss);
-            const boss = bosses?.[0];
-            if (boss) {
+            const state = this.controller.getBattleState();
+            const encounter = state?.multiverse;
+            const boss = state?.units.find(({ isBoss }) => isBoss);
+            const major = encounter ? encounter.event || encounter.finale : boss;
+            for (const view of this.unitViews.values()) {
+              if (view.team === 'ally' && view.alive) view.rig?.act('celebrate');
+            }
+            if (boss && major) {
               const { accent, primary } = ENEMY_DEFINITIONS[boss.typeId as EnemyTypeId].colors;
-              for (const view of this.unitViews.values()) {
-                if (view.team === 'ally' && view.alive) {
-                  view.rig?.act('celebrate');
-                }
-              }
-              this.spawnVictoryBurst([0xffda71, accent, primary, 0xc98bff], 22);
+              this.spawnVictoryBurst([0xffda71, accent, primary, 0xc98bff], encounter?.finale ? 36 : 22);
             } else {
               this.spawnVictoryBurst([0xffda71, 0x9dffc9], 12);
             }

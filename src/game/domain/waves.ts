@@ -1426,11 +1426,13 @@ export function getWaveForProfile(profileId: string, waveId: number): WaveDefini
 export const WAVE_REPLAY_REWARD_PERCENT = 35;
 
 export function waveRewardCoins(wave: WaveDefinition): number {
-  return scaledWaveRewardCoins(wave.rewardCoins, wave.modifier);
+  const base = scaledWaveRewardCoins(wave.rewardCoins, wave.modifier);
+  return wave.multiverse?.event === 'gold' ? Math.floor(base * 1.5) : base;
 }
 
 export function waveReplayRewardCoins(wave: WaveDefinition): number {
-  return Math.floor((waveRewardCoins(wave) * WAVE_REPLAY_REWARD_PERCENT) / 100);
+  const base = scaledWaveRewardCoins(wave.rewardCoins, wave.modifier);
+  return Math.floor((base * WAVE_REPLAY_REWARD_PERCENT) / 100);
 }
 
 export function waveFirstCompletionBonus(wave: WaveDefinition): number {

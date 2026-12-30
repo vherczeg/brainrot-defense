@@ -21,6 +21,7 @@ import { SurrenderModal } from './SurrenderModal';
 import { TutorialModal } from './TutorialModal';
 import { UnitInspector } from './UnitInspector';
 import { WavePreview } from './WavePreview';
+import { TacticsSelector } from './TacticsSelector';
 import { Icon } from './Icon';
 
 function saveLabel(status: SaveStatus): { text: string; icon: 'save' | 'check' | 'warning' } {
@@ -210,19 +211,20 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
             </div>
           ) : null}
 
-          <div className="battlefield-frame panel">
+          <div className="battlefield-frame panel" data-world={wave?.multiverse?.world.id}>
             <BattlefieldView
               controller={controller}
               ready={arenaReady}
               onReady={handleArenaReady}
             />
-            {phase === 'battle' && wave ? (
+            {phase === 'battle' && wave && (!wave.multiverse || wave.multiverse.event || wave.multiverse.finale) ? (
               <BossEntrance key={wave.id} wave={wave} battleEnded={battle?.status !== 'running'} />
             ) : null}
           </div>
 
           {phase === 'preparation' ? (
             <>
+              {wave?.multiverse ? <TacticsSelector selected={profile.settings.commanderTactic ?? 'balanced'} /> : null}
               <DifficultySelector difficulty={profile.settings.difficulty} />
               <AccessiblePlacement prep={prep} selectedId={snapshot.selectedCharacterId} />
             </>
@@ -286,7 +288,8 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
                     </div>
                     <div>
                       <span>{t('battleTime')}</span>
-                      <strong>{formatNumber(battle.elapsedSec)}s</strong>
+                      <strong>{formatNumber(battle.elapsedSec)} s</strong>
+                      {battle.specialTimeLimit ? <small>Hátravan {Math.max(0, Math.ceil(battle.specialTimeLimit - battle.elapsedSec))} s</small> : null}
                     </div>
                   </div>
                 ) : null}

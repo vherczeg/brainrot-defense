@@ -1,3 +1,7 @@
+import type { CommanderTactic } from './commanderTactics';
+import type { MultiverseRecords } from './multiverseRecords';
+import type { MultiverseEncounter } from './multiverseWorlds';
+
 export const BOARD_COLS = 6;
 export const BOARD_ROWS = 6;
 export const ALLY_ROW_START = 3;
@@ -85,6 +89,7 @@ export interface GridPosition {
 
 export interface GameSettings {
   readonly soundEnabled: boolean;
+  readonly commanderTactic?: CommanderTactic;
   readonly soundVolume?: number;
   readonly reducedMotion: boolean;
   readonly battleSpeed: BattleSpeed;
@@ -101,6 +106,7 @@ export interface CharacterInstance {
 }
 
 export interface PlayerProfile {
+  readonly multiverseRecords?: MultiverseRecords;
   readonly profileId: string;
   readonly name: string;
   readonly coins: number;
@@ -285,6 +291,7 @@ export interface WaveEnemyConfig {
 }
 
 export interface WaveDefinition {
+  readonly multiverse?: MultiverseEncounter;
   readonly id: number;
   readonly nameHu: string;
   readonly descriptionHu: string;

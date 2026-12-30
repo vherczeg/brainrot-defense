@@ -50,6 +50,17 @@ export function VictoryEffects({
           <p className="victory-banner__name">{bosses.map(({ nameHu }) => nameHu).join(' · ')}</p>
         </div>
       </div>
+      {active && finale ? (
+        <div className="victory-fireworks" aria-hidden="true">
+          {[0, 1, 2].map((burst) => (
+            <div key={burst} style={{ '--burst-x': `${23 + burst * 27}%`, '--burst-y': `${20 + (burst % 2) * 21}%`, '--burst-delay': `${burst * 170}ms` } as CSSProperties}>
+              {Array.from({ length: 10 }, (_, ray) => (
+                <i key={ray} style={{ '--burst-angle': `${ray * 36}deg`, '--burst-color': palette[(burst + ray) % palette.length] } as CSSProperties} />
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : null}
       {active ? (
         <div
           className="victory-confetti"

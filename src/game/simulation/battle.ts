@@ -1,4 +1,5 @@
 import { characterStats } from '../domain/characters';
+import { COMMANDER_TACTICS, type CommanderTactic } from '../domain/commanderTactics';
 import { characterLevelFromXp } from '../domain/progression';
 import { ENEMY_DEFINITIONS, enemyAbilities } from '../domain/enemies';
 import { enemyStatsForDifficulty } from '../domain/difficulty';
@@ -6,6 +7,7 @@ import { waveModifierConfig } from '../domain/modifiers';
 import { armyUpgradedStats } from '../domain/upgrades';
 import { getWave } from '../domain/waves';
 import {
+  ALLY_ROW_START,
   BOARD_COLS,
   BOARD_ROWS,
   type AttackKind,
@@ -132,8 +134,17 @@ export function createBattleState(
   seed = 1,
   difficulty: Difficulty = 'normal',
   upgrades: Readonly<Record<string, number>> = {},
+  tacticId: CommanderTactic = 'balanced',
 ): BattleState {
+  const tactic = COMMANDER_TACTICS[wave.multiverse ? tacticId : 'balanced'];
   const modifier = waveModifierConfig(wave.modifier);
+  const encounter = wave.multiverse;
+  // Ease the step from one campaign boss to several full formations.
+  const transition = Math.max(0, Math.min(1, (wave.id - 101) / 105));
+  const hpRelief = encounter && difficulty === 'extreme' ? 0.79 + transition * 0.08
+    : encounter && difficulty === 'hard' ? 0.91 + transition * 0.04 : 1;
+  const attackRelief = encounter && difficulty === 'extreme' ? 0.74 + transition * 0.075
+    : encounter && difficulty === 'hard' ? 0.9 + transition * 0.045 : 1;
 
   const earthquakeFreezeSec = wave.enemies.reduce((longest, config) => {
     const freezeSec = enemyAbilities(config.typeId).earthquake?.freezeSec ?? 0;
@@ -143,7 +154,9 @@ export function createBattleState(
   const allyUnits: BattleUnit[] = characters.map((character) => {
     const definition = characterStats(character.typeId, character.mergeRank, character.totalXp);
     const position = cellCenter(character.col, character.row);
-    const { attack, maxHp } = armyUpgradedStats(definition, { upgrades });
+    const upgraded = armyUpgradedStats(definition, { upgrades });
+    const attack = Math.max(1, Math.round(upgraded.attack * tactic.attack));
+    const maxHp = Math.max(1, Math.round(upgraded.maxHp * tactic.hp));
     const slowAbility =
       character.typeId === 'frost-owl'
         ? { attackIntervalFactor: 1.6, moveSpeedFactor: 0.6, durationSec: 3 }
@@ -159,7 +172,7 @@ export function createBattleState(
       hp: maxHp,
       maxHp,
       attack,
-      attackIntervalSec: definition.attackIntervalSec * (modifier?.allyAttackIntervalFactor ?? 1),
+      attackIntervalSec: (definition.attackIntervalSec * (modifier?.allyAttackIntervalFactor ?? 1)) / tactic.frequency,
       range: definition.range,
       moveSpeed: definition.moveSpeed * (modifier?.allyMoveSpeedFactor ?? 1),
       armor: definition.armor,
@@ -171,7 +184,8 @@ export function createBattleState(
             : character.typeId === 'frost-owl'
               ? 'frost'
               : 'laser',
-      chainCount: character.typeId === 'lightning-scorpion' ? 1 : 0,
+      chainCount: character.typeId === 'lightning-scorpion' ? (wave.multiverse ? 2 : 1) : 0,
+      ...(wave.multiverse ? { multiverseAlly: true } : {}),
       chainFactor: character.typeId === 'lightning-scorpion' ? 0.6 : 0,
       chainRange: character.typeId === 'lightning-scorpion' ? 1.6 : 0,
       splashRadius: definition.splashRadius,
@@ -194,11 +208,20 @@ export function createBattleState(
     };
   });
 
+  const bossCount = wave.enemies.filter(({ typeId }) => ENEMY_DEFINITIONS[typeId].isBoss).length;
   const enemyUnits: BattleUnit[] = wave.enemies.map((config, index) => {
     const stats = enemyStatsForDifficulty(config.typeId, config.level, difficulty, wave.id);
     const abilities = enemyAbilities(config.typeId);
     const position = cellCenter(config.col, config.row);
+    const isBoss = ENEMY_DEFINITIONS[config.typeId].isBoss;
+    const rules = isBoss ? encounter?.rules : undefined;
+    const teamHp = isBoss ? encounter?.bossHpFactor ?? 1 : encounter ? 0.8 : 1;
+    const teamAttack = isBoss ? encounter?.bossAttackFactor ?? 1 : encounter ? 0.8 : 1;
+
+    const maxHp = Math.max(1, Math.round(stats.maxHp * teamHp * hpRelief));
+    const stormChain = isBoss && rules?.includes('storm') && index % 3 === 0;
     const chain = enemyChain(config.typeId);
+    const linkIndex = wave.id === 999 ? (index + bossCount / 2) % bossCount : index ^ 1;
     return {
       id: `enemy-${wave.id}-${index + 1}`,
       team: 'enemy',
@@ -207,23 +230,28 @@ export function createBattleState(
       mergeRank: 0,
       x: position.x,
       y: position.y,
-      hp: stats.maxHp,
-      maxHp: stats.maxHp,
-      attack: Math.max(1, Math.round(stats.attack * (modifier?.enemyAttackFactor ?? 1))),
+      hp: maxHp,
+      maxHp,
+      attack: Math.max(1, Math.round(stats.attack * teamAttack * attackRelief * (modifier?.enemyAttackFactor ?? 1))),
       attackIntervalSec: stats.attackIntervalSec,
       range: stats.range,
       moveSpeed: stats.moveSpeed * (modifier?.enemyMoveSpeedFactor ?? 1),
       armor: Math.min(MAX_ARMOR, stats.armor + (modifier?.enemyArmorBonus ?? 0)),
       attackKind: enemyAttackKind(config.typeId),
-      chainCount: chain.count,
-      chainFactor: chain.factor,
-      chainRange: chain.range,
+      chainCount: stormChain ? Math.max(1, chain.count) : chain.count,
+      chainFactor: chain.count ? chain.factor : stormChain ? 0.28 : 0,
+      chainRange: chain.count ? chain.range : stormChain ? 1.65 : 0,
       splashRadius: 0,
       cooldown: 0,
       alive: true,
-      isBoss: ENEMY_DEFINITIONS[config.typeId].isBoss,
+      isBoss,
+      ...(rules ? { worldRules: rules } : {}),
+      ...(rules?.includes('links') && linkIndex < bossCount ? { linkedBossId: `enemy-${wave.id}-${linkIndex + 1}` } : {}),
+      ...(wave.multiverse?.event === 'guard' && index === 0 ? { royalGuard: true } : {}),
       abilities,
-      slowAbility: null,
+      slowAbility: rules?.includes('ice')
+        ? { attackIntervalFactor: 1.2, moveSpeedFactor: 0.8, durationSec: 1.6 }
+        : null,
       poison: null,
       spinShield: abilities.spinShield
         ? {
@@ -250,6 +278,7 @@ export function createBattleState(
 
   return {
     waveId: wave.id,
+    ...(wave.multiverse ? { multiverse: wave.multiverse } : {}),
     seed,
     healRollState: (seed ^ 0x7d1fd52d) >>> 0,
     difficulty,
@@ -268,6 +297,8 @@ export function mitigatedDamage(rawDamage: number, armor: number): number {
 }
 
 interface MutableUnit extends BattleUnit {
+  regenerationInterrupted?: boolean;
+  shieldDownSec?: number;
   hp: number;
   guardianWard?: number;
   x: number;
@@ -290,6 +321,7 @@ interface MutableUnit extends BattleUnit {
 
 interface DamageOptions {
   readonly attackKind?: AttackKind;
+  readonly ignoreArmor?: boolean;
   readonly source?: DamageSource;
   readonly attackerId?: string;
   readonly units?: readonly MutableUnit[];
@@ -418,6 +450,11 @@ function applyDamage(
     breakSpinShield(target, events);
   }
 
+  const rules = target.worldRules;
+  const lightning = options.attackKind === 'lightning';
+  const laser = options.attackKind === 'laser';
+  if (lightning && rules?.includes('growth')) target.regenerationInterrupted = true;
+  if (lightning && rules?.includes('machines')) target.shieldDownSec = 3;
   const vulnerable = (target.spinShield?.vulnerableSec ?? 0) > 1e-9;
   const phased = target.phaseShift?.active ?? false;
   let multiplier = vulnerable ? VULNERABLE_DAMAGE_MULTIPLIER : 1;
@@ -430,16 +467,36 @@ function applyDamage(
     }
   }
 
-  const armor = effectiveArmor(target, options.units);
-  const incoming = Math.max(1, Math.round(mitigatedDamage(rawDamage, armor) * multiplier));
+  if (rules?.includes('machines') && !target.shieldDownSec) multiplier *= 0.82;
+  if (target.linkedBossId && !lightning && !laser &&
+      options.units?.some(({ id, alive }) => id === target.linkedBossId && alive)) {
+    multiplier *= 0.86;
+  }
+  let armor = effectiveArmor(target, options.units);
+  if (target.multiverseAlly && target.typeId !== 'armored-rhino' && options.units?.some((unit) =>
+    unit.alive && unit.typeId === 'armored-rhino' && unit.team === target.team &&
+    entityDistance(target, unit) <= 2.2)) {
+    armor += 0.1;
+  }
+  if (rules && target.slow && options.attackKind && options.attackKind !== 'frost') multiplier *= 1.12;
+  if (rules?.includes('ice') && !laser) armor += 0.08;
+  if (target.royalGuard && options.units?.some((unit) =>
+    unit.alive && !unit.isBoss && unit.team === target.team && entityDistance(unit, target) < 2)) {
+    armor += 0.1;
+  }
+  const incoming = Math.max(1, Math.round((options.ignoreArmor ? rawDamage : mitigatedDamage(rawDamage, armor)) * multiplier));
   const absorbed = Math.min(incoming, target.guardianWard ?? 0);
   if (target.guardianWard !== undefined) target.guardianWard -= absorbed;
   const amount = incoming - absorbed;
-  target.hp = Math.max(0, target.hp - amount);
+  const effectiveAmount = Math.min(target.hp, amount);
+  target.hp -= effectiveAmount;
   events.push({
     type: 'damage',
     unitId: target.id,
     amount,
+    effectiveAmount,
+    ...(options.attackerId ? { attackerId: options.attackerId } : {}),
+    ...(options.attackKind ? { attackKind: options.attackKind } : {}),
     hp: target.hp,
     maxHp: target.maxHp,
     at: pointOf(target),
@@ -669,11 +726,12 @@ function findChainTarget(
   attacker: BattleUnit,
   primary: BattleUnit,
   units: readonly MutableUnit[],
+  firstId: string,
 ): MutableUnit | null {
   let best: MutableUnit | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const candidate of units) {
-    if (!candidate.alive || candidate.team === attacker.team || candidate.id === primary.id) {
+    if (!candidate.alive || candidate.team === attacker.team || candidate.id === primary.id || candidate.id === firstId) {
       continue;
     }
     const dx = candidate.x - primary.x;
@@ -749,12 +807,14 @@ function healAction(
     rawHeal = (best.maxHp * permille) / 1000;
   }
   const amount = Math.max(1, Math.round(rawHeal));
-  best.hp = Math.min(best.maxHp, best.hp + amount);
+  const effectiveAmount = Math.min(best.maxHp - best.hp, amount);
+  best.hp += effectiveAmount;
   events.push({
     type: 'heal',
     unitId: unit.id,
     targetId: best.id,
     amount,
+    effectiveAmount,
     hp: best.hp,
     maxHp: best.maxHp,
     at: pointOf(best),
@@ -891,6 +951,77 @@ export function raiseGuardianWard(state: BattleState): BattleState {
   };
 }
 
+function tickWorld(
+  state: BattleState,
+  units: readonly MutableUnit[],
+  events: BattleEvent[],
+): void {
+  const encounter = state.multiverse;
+  if (!encounter || state.ticks === 0) return;
+  const perSecond = Math.round(1 / FIXED_TICK_SECONDS);
+
+  if (state.ticks % (4 * perSecond) === 0) {
+    for (const unit of units) {
+      if (!unit.alive || !unit.worldRules?.includes('growth')) continue;
+      const interrupted = unit.regenerationInterrupted;
+      unit.regenerationInterrupted = false;
+      if (interrupted) continue;
+      const fraction = encounter.event === 'healers' || encounter.finale ? 0.02 : 0.01;
+      const amount = Math.min(unit.maxHp - unit.hp, Math.round(unit.maxHp * fraction));
+      if (amount <= 0) continue;
+      unit.hp += amount;
+      events.push({
+        type: 'heal', unitId: unit.id, targetId: unit.id, amount, hp: unit.hp,
+        maxHp: unit.maxHp, at: pointOf(unit), effectiveAmount: amount,
+      });
+    }
+  }
+
+  if (encounter.rules.includes('shadows') && state.ticks === 8 * perSecond) {
+    const shadow = units.find((unit) =>
+      unit.alive && unit.worldRules?.includes('shadows') && !unit.slow && unit.frozenSec <= 0);
+    if (shadow) {
+      const row = BOARD_ROWS - 1;
+      const columns = Array.from({ length: BOARD_COLS }, (_, index) => index)
+        .sort((a, b) => Math.abs(a + 0.5 - shadow.x) - Math.abs(b + 0.5 - shadow.x));
+      const col = columns.find((col) => !units.some((unit) =>
+        unit.alive && Math.floor(unit.x) === col && Math.floor(unit.y) === row));
+      if (col !== undefined) {
+        const from = pointOf(shadow);
+        shadow.x = col + 0.5;
+        shadow.y = row + 0.5;
+        events.push({ type: 'world-blink', from, to: pointOf(shadow) });
+      }
+    }
+  }
+
+  const lightning = encounter.rules.includes('storm') || encounter.event === 'storm';
+  if (!lightning && !encounter.rules.includes('lava')) return;
+  const interval = 6 * perSecond;
+  if (state.ticks < interval) return;
+  const phase = state.ticks % interval;
+  if (phase !== 0 && phase !== 2 * perSecond) return;
+
+  const region = Math.floor(state.ticks / interval);
+  const firstTile = ((state.seed >>> 0) % (BOARD_COLS * 4) + region * 7) % (BOARD_COLS * 4);
+  for (let index = 0; index < 3; index += 1) {
+    const tile = (firstTile + index * 9) % (BOARD_COLS * 4);
+    const col = tile % BOARD_COLS;
+    const row = ALLY_ROW_START - 1 + Math.floor(tile / BOARD_COLS);
+    if (phase === 0) {
+      events.push({ type: 'world-hazard', col, row, lightning });
+      continue;
+    }
+    for (const unit of units) {
+      if (!unit.alive || unit.team !== 'ally' || Math.floor(unit.x) !== col ||
+          Math.floor(unit.y) !== row) continue;
+      applyDamage(unit, unit.maxHp * (lightning ? 0.06 : 0.08), events, {
+        source: 'hazard', units, ignoreArmor: true,
+      });
+    }
+  }
+}
+
 export function stepBattle(state: BattleState): BattleStepResult {
   if (state.status !== 'running') {
     return { state, events: [] };
@@ -919,8 +1050,11 @@ export function stepBattle(state: BattleState): BattleStepResult {
     }
   }
 
+  tickWorld(state, units, events);
+
   for (const unit of units) {
     if (!unit.alive) continue;
+    if (unit.shieldDownSec) unit.shieldDownSec = Math.max(0, unit.shieldDownSec - FIXED_TICK_SECONDS);
 
     if (unit.frozenSec > 1e-9) {
       unit.frozenSec = Math.max(0, unit.frozenSec - FIXED_TICK_SECONDS);
@@ -1059,25 +1193,27 @@ export function stepBattle(state: BattleState): BattleStepResult {
 
     if (unit.chainCount > 0 && target.alive) {
       let chained = false;
+      let anchor = target;
       for (let jump = 0; jump < unit.chainCount; jump += 1) {
-        const chainTarget = findChainTarget(unit, target, units);
+        const chainTarget = findChainTarget(unit, anchor, units, target.id);
         if (!chainTarget) break;
         chained = true;
         events.push({
           type: 'chain',
           attackerId: unit.id,
           targetId: chainTarget.id,
-          from: pointOf(target),
+          from: pointOf(anchor),
           to: pointOf(chainTarget),
         });
-        applyDamage(chainTarget, unit.attack * unit.chainFactor, events, {
+        anchor = chainTarget;
+        applyDamage(chainTarget, unit.attack * unit.chainFactor ** (jump + 1), events, {
           attackKind: unit.attackKind,
           attackerId: unit.id,
           units,
         });
       }
       // With no nearby second target the lightning arcs back to the primary victim.
-      if (!chained) {
+      if (!chained && (unit.team === 'ally' || !unit.worldRules?.includes('storm'))) {
         events.push({
           type: 'chain',
           attackerId: unit.id,
@@ -1105,7 +1241,7 @@ export function stepBattle(state: BattleState): BattleStepResult {
   let status: BattleStatus = state.status;
   if (enemiesAlive === 0) {
     status = 'victory';
-  } else if (alliesAlive === 0 || elapsedSec >= maxBattleSeconds(state.waveId)) {
+  } else if (alliesAlive === 0 || elapsedSec + 1e-9 >= (state.multiverse?.timeLimitSec ?? maxBattleSeconds(state.waveId))) {
     status = 'defeat';
   }
 
@@ -1132,7 +1268,7 @@ export function stepBattle(state: BattleState): BattleStepResult {
 
 export function runBattleToCompletion(
   state: BattleState,
-  maxTicks = Math.ceil(maxBattleSeconds(state.waveId) / FIXED_TICK_SECONDS) + 5,
+  maxTicks = Math.ceil((state.multiverse?.timeLimitSec ?? maxBattleSeconds(state.waveId)) / FIXED_TICK_SECONDS) + 5,
   beforeStep?: (state: BattleState) => BattleState,
 ): { state: BattleState; events: readonly BattleEvent[] } {
   let current = state;

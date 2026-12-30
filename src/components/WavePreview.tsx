@@ -1,8 +1,9 @@
 import { chapterOfWave } from '../game/domain/chapters';
-import { encounterBossCount, encounterBosses } from '../game/domain/bossEncounter';
+import { bossTactics, encounterBossCount, encounterBosses } from '../game/domain/bossEncounter';
 import { bossArmorBonus } from '../game/domain/difficulty';
 import { ENEMY_DEFINITIONS } from '../game/domain/enemies';
 import { isMultiverseWave } from '../game/domain/multiverse';
+import { MULTIVERSE_EVENTS, WORLD_RULES } from '../game/domain/multiverseWorlds';
 import { waveModifierConfig } from '../game/domain/modifiers';
 import { isSurpriseBossWaveFor } from '../game/domain/surpriseBosses';
 import type { PlayerProfile } from '../game/domain/types';
@@ -30,6 +31,7 @@ export function WavePreview({ profile, waveId }: { profile: PlayerProfile; waveI
   const chapter = chapterOfWave(wave.id);
   const modifier = waveModifierConfig(wave.modifier);
   const multiverse = isMultiverseWave(wave.id);
+  const event = wave.multiverse?.event ? MULTIVERSE_EVENTS[wave.multiverse.event] : undefined;
   const surpriseBoss = isSurpriseBossWaveFor(profile.profileId, wave.id);
   const bosses = encounterBosses(wave);
   const hasBombImp = wave.enemies.some(({ typeId }) => typeId === 'bomb-imp');
@@ -69,6 +71,27 @@ export function WavePreview({ profile, waveId }: { profile: PlayerProfile; waveI
         ) : null}
       </div>
       <p className="wave-preview__description">{wave.descriptionHu}</p>
+      {wave.multiverse ? (
+        <div className="world-warning">
+          <p>
+            <strong style={{ color: wave.multiverse.world.color }}>{wave.multiverse.world.nameHu}</strong>
+          </p>
+          {wave.multiverse.rules.map((rule) => <p key={rule}>{WORLD_RULES[rule]}</p>)}
+          {wave.multiverse.rules.includes('growth') && (wave.multiverse.finale || wave.multiverse.event === 'healers') ? (
+            <p>A bossok regenerációja ezen a hullámon 2% négy másodpercenként.</p>
+          ) : null}
+          {wave.multiverse.finale && wave.id !== 999 ? (
+            <p><strong>Világfinálé</strong> · {wave.multiverse.world.trophyHu}</p>
+          ) : null}
+          {event ? (
+            <p data-testid="multiverse-event">
+              <strong>{event.nameHu}</strong><br />
+              {wave.multiverse.timeLimitSec ? `Győzz ${wave.multiverse.timeLimitSec} másodpercen belül. ` : ''}
+              {event.warningHu}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {counter ? (
         <p className="wave-modifier wave-preview__counter" data-testid="wave-counter">
           <Icon name="shield" size={14} /> {t(counter)}
@@ -111,6 +134,7 @@ export function WavePreview({ profile, waveId }: { profile: PlayerProfile; waveI
                   {t('levelShort')} {stack.level}
                   {stack.count > 1 ? ` · ×${stack.count}` : ''}
                 </span>
+                {multiverse && definition.isBoss ? <small className="enemy-stack__advice">{bossTactics(definition)}</small> : null}
                 {armorBonus > 0 ? (
                   <span className="enemy-stack__meta" data-testid="boss-armor-bonus">
                     {t('waveBossArmorBonus', { points: Math.round(armorBonus * 100) })}

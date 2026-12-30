@@ -47,6 +47,8 @@ import {
 } from '../game/domain/types';
 import { resolveWave } from '../game/domain/mirrorInvasion';
 import { createBattleState } from '../game/simulation/battle';
+import type { BattleReport } from '../game/simulation/battleReport';
+import { recordMultiverseBattle } from '../game/domain/multiverseRecords';
 import { campaignBattleSeed } from '../game/simulation/battleSeed';
 import { BattleSession, type BattleRenderFrame } from '../game/simulation/battleSession';
 import type { BattleEvent, BattleState } from '../game/simulation/types';
@@ -62,7 +64,7 @@ export const MAX_UNDO_MERGES = 10;
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'unavailable';
 export type ToastTone = 'info' | 'success' | 'error' | 'reward';
 export type ModalId =
-  'settings' | 'save' | 'tutorial' | 'import-confirm' | 'surrender' | 'sell-confirm' | 'practice' | null;
+  'settings' | 'save' | 'tutorial' | 'import-confirm' | 'surrender' | 'sell-confirm' | 'practice' | 'trophies' | null;
 
 export interface ToastView {
   readonly id: number;
@@ -85,10 +87,12 @@ export interface BattleHudView {
   readonly paused: boolean;
   readonly speed: BattleSpeed;
   readonly guardianUsed: boolean;
+  readonly specialTimeLimit?: number;
 }
 
 export interface BattleResultView {
   readonly outcome: 'victory' | 'defeat';
+  readonly battleReport?: BattleReport;
   readonly waveId: number;
   readonly difficulty: Difficulty;
   readonly rewardCoins: number;
@@ -235,6 +239,7 @@ function buildHud(state: BattleState, session: BattleSession): BattleHudView {
     paused: session.isPaused(),
     speed: session.getSpeed(),
     guardianUsed: state.guardianExpiresAt !== undefined,
+    ...(state.multiverse?.timeLimitSec ? { specialTimeLimit: state.multiverse.timeLimitSec } : {}),
   };
 }
 
@@ -1130,6 +1135,7 @@ export class GameController {
       seed,
       this.profile.settings.difficulty,
       this.profile.upgrades,
+      this.profile.settings.commanderTactic,
     );
     this.session = new BattleSession(state, this.profile.settings.battleSpeed);
     this.phase = 'battle';
@@ -1196,8 +1202,11 @@ export class GameController {
     this.battleResolved = true;
     this.stopBattleLoop();
     const reduced = this.profile?.settings.reducedMotion || prefersReducedMotion();
-    const boss = this.session?.getState().units.some((unit) => unit.isBoss);
-    const delay = reduced ? 150 : status === 'victory' && boss ? 930 : 430;
+    const state = this.session?.getState();
+    const major = state?.multiverse
+      ? Boolean(state.multiverse.event || state.multiverse.finale)
+      : state?.units.some((unit) => unit.isBoss);
+    const delay = reduced ? 150 : status === 'victory' && major ? 930 : 430;
     this.endTimer = this.schedule(() => {
       this.endTimer = null;
       this.finishBattle(status);
@@ -1215,14 +1224,17 @@ export class GameController {
     const waveId = this.battleWaveId ?? this.practiceWaveId ?? this.profile.currentWave;
     const difficulty = this.session?.getState().difficulty ?? this.profile.settings.difficulty;
     const profileToken = this.profileChangeToken;
+    const battleReport = this.session?.getReport();
+    const playedWave = getWaveForProfile(this.profile.profileId, waveId);
     const summary = {
+      ...(battleReport ? { battleReport } : {}),
       alliesAlive: this.battleHud?.alliesAlive ?? 0,
       rosterSize: this.battleRoster.length,
       enemiesAlive: this.battleHud?.enemiesAlive ?? 0,
     };
     if (status === 'victory') {
       const { profileId, completedWaves } = this.profile;
-      const bosses = encounterBosses(getWaveForProfile(profileId, waveId));
+      const bosses = encounterBosses(playedWave);
       const resolved = resolveBattleRewards(this.profile, waveId, this.battleRoster, this.now());
       if (!resolved.ok) {
         this.battleFinishing = false;
@@ -1255,7 +1267,9 @@ export class GameController {
         return;
       }
 
-      const nextProfile = resolved.value.profile;
+      const nextProfile = playedWave && battleReport
+        ? recordMultiverseBattle(resolved.value.profile, playedWave, difficulty, battleReport.damageDealt, true)
+        : resolved.value.profile;
       const nextCompletedAllWaves =
         resolved.value.firstCompletion && (waveId === TOTAL_WAVES || waveId === LAST_MULTIVERSE_WAVE);
       const result: BattleResultView = {
@@ -1297,8 +1311,10 @@ export class GameController {
           if (stillActive) {
             this.result = result;
             this.phase = 'result';
-            this.sound.play(result.completedAllWaves ? 'campaign-victory' :
-              bosses.length ? 'boss-victory' : 'victory');
+            const encounter = playedWave?.multiverse;
+            const epic = result.completedAllWaves || (encounter?.finale && result.firstCompletion);
+            this.sound.play(epic ? 'campaign-victory' :
+              (encounter ? encounter.event : bosses.length) ? 'boss-victory' : 'victory');
             if (resolved.value.coinOverflow) {
               this.showToastKey('errorCoinOverflow', {}, 'error');
             }
@@ -1317,7 +1333,11 @@ export class GameController {
     }
 
     const defeated = resolveDefeatRewards(this.profile, waveId, this.battleRoster, this.now());
-    const nextProfile = defeated.ok ? defeated.value.profile : this.profile;
+    const nextProfile = defeated.ok
+      ? playedWave && battleReport
+        ? recordMultiverseBattle(defeated.value.profile, playedWave, difficulty, battleReport.damageDealt, false)
+        : defeated.value.profile
+      : this.profile;
     const result: BattleResultView = {
       outcome: 'defeat',
       waveId,

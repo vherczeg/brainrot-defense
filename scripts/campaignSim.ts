@@ -33,7 +33,7 @@ import {
 import { campaignBattleSeed } from '../src/game/simulation/battleSeed';
 import { parseProfileFromImport } from '../src/persistence/import-export/saveCodec';
 
-export type BuyPolicy = 'crocodile' | 'scorpion' | 'mixed' | 'roles' | 'rhino' | 'owl';
+export type BuyPolicy = 'crocodile' | 'scorpion' | 'mixed' | 'roles' | 'diverse' | 'rhino' | 'owl';
 export type MergePolicy = 'aggressive' | 'board-fill' | 'late';
 export type StartPolicy = 'new' | 'weak' | 'legacy' | 'max-rank';
 
@@ -101,6 +101,7 @@ export interface SimulationReport {
   readonly blocked: boolean;
   readonly blockedWave: number | null;
   readonly defeats: number;
+  readonly battles: number;
   readonly startingCoins: number;
   readonly coins: number;
   readonly earned: number;
@@ -122,6 +123,11 @@ export interface CampaignOptions {
   readonly seed: number;
   readonly difficulty?: Difficulty;
   readonly maxAttemptsPerWave?: number;
+  readonly throughWave?: number;
+  readonly shopStrategy?: (waveId: number) => Strategy;
+  readonly prepareForBattle?: (profile: PlayerProfile, waveId: number, attempt: number) => PlayerProfile;
+  readonly onVictory?: (profile: PlayerProfile, waveId: number) => void;
+  readonly wardAt?: (waveId: number, attempt: number) => number | undefined;
   readonly verbose?: boolean;
 }
 
@@ -263,6 +269,16 @@ export function chooseType(profile: PlayerProfile, policy: BuyPolicy): Character
     if (character.mergeRank === 1) {
       rankOne.set(character.typeId, (rankOne.get(character.typeId) ?? 0) + 1);
     }
+  }
+  if (policy === 'diverse') {
+    const investment = new Map<CharacterTypeId, number>();
+    for (const { typeId, mergeRank } of profile.characters) {
+      investment.set(typeId, (investment.get(typeId) ?? 0) + 2 ** (mergeRank - 1));
+    }
+    const weights = [9, 5, 6, 3];
+    return types
+      .map((type, index) => ({ type, ratio: (investment.get(type) ?? 0) / weights[index]! }))
+      .sort((a, b) => a.ratio - b.ratio)[0]!.type;
   }
   if (policy === 'roles') {
     const weights = [4, 3, 3, 2];
@@ -490,7 +506,7 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
   const surpriseBossWaves: number[] = [];
 
   if (options.verbose) console.log(`\n=== ${strategy.name} (${difficulty}) ===`);
-  for (let waveId = 1; waveId <= LAST_WAVE_ID; waveId += 1) {
+  for (let waveId = 1; waveId <= (options.throughWave ?? LAST_WAVE_ID); waveId += 1) {
     const wave = getWaveForProfile(profileId, waveId);
     if (!wave) throw new Error(`missing wave ${waveId}`);
     const baseWave = getWave(waveId);
@@ -521,7 +537,7 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
       const expansion = strategy.expansion;
       if (expansion && waveId >= expansion.firstWave) {
         while (profile.expansionCells < expansion.target) {
-          const cost = nextExpansionCost(profile.expansionCells);
+          const cost = nextExpansionCost(profile.expansionCells, profile.settings.difficulty);
           if (cost === null) break;
           if (profile.coins < cost + strategy.reserveCoins + 1000) {
             // Save on wins and reinvest on losses so this policy can break a losing streak.
@@ -533,10 +549,12 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
           profile = purchase.value.profile;
         }
       }
-      profile = prepareArmy(profile, { ...strategy, reserveCoins });
+      profile = prepareArmy(profile, { ...(options.shopStrategy?.(waveId) ?? strategy), reserveCoins });
+      profile = options.prepareForBattle?.(profile, waveId, attempts) ?? profile;
       waveSpent += coinsBeforeBuy - profile.coins;
       const roster = profile.characters.map((character) => character.id);
       const seed = campaignBattleSeed(profile, waveId, ++battleAttempt);
+      const wardAt = options.wardAt?.(waveId, attempts);
       const result = runBattleToCompletion(
         createBattleState(
           profile.characters,
@@ -544,10 +562,12 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
           seed,
           difficulty,
           profile.upgrades,
+          profile.settings.commanderTactic,
         ),
         undefined,
         strategy.useWard
           ? (state) => {
+              if (wardAt !== undefined) return state.elapsedSec >= wardAt ? raiseGuardianWard(state) : state;
               const allies = state.units.filter((unit) => unit.alive && unit.team === 'ally');
               const threatened = allies.filter((unit) => unit.hp <= unit.maxHp * 0.6).length;
               return threatened >= Math.max(1, Math.ceil(allies.length / 3))
@@ -565,6 +585,7 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
         profile = awarded.value.profile;
         won = true;
         finalWave = waveId;
+        options.onVictory?.(profile, waveId);
         const reward = profile.coins - beforeReward;
         earned += reward;
         lastReport = {
@@ -702,6 +723,7 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
     blocked,
     blockedWave,
     defeats,
+    battles: battleAttempt,
     startingCoins,
     coins: profile.coins,
     earned,

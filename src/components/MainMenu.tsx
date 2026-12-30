@@ -131,6 +131,12 @@ export function MainMenu({ snapshot }: { snapshot: AppSnapshot }) {
               </p>
             ) : null}
             <div className="menu-secondary">
+              {profile ? (
+                <button type="button" className="button button--soft" data-testid="menu-trophies"
+                  onClick={() => controller.openModal('trophies')}>
+                  <Icon name="trophy" size={18} /> Trófeaszoba
+                </button>
+              ) : null}
               {completed > 0 ? (
                 <button type="button" className="button button--soft" data-testid="menu-practice"
                   onClick={() => controller.openModal('practice')}>
