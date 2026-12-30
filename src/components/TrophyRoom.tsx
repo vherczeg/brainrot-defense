@@ -94,7 +94,7 @@ export function TrophyRoom({ profile }: { profile: PlayerProfile }) {
         <p>Felhasznált Szerencsecsillagok · {legendary.starsUsed}</p>
         <ul className="legendary-medals">
           {medals.map(({ name, detail, earned, rank }) => (
-            <li key={name} data-earned={earned} data-legendary-rank={rank}>
+            <li key={name} data-medal-earned={earned} data-legendary-rank={rank}>
               <Icon name={earned ? 'trophy' : 'shield'} size={20} />
               <span><strong>{name}</strong><small>{detail} · {earned ? 'Megszerezve' : 'Még zárva'}</small></span>
             </li>

@@ -1896,10 +1896,10 @@ svg[data-legendary-rank] { filter: drop-shadow(0 0 0.38rem color-mix(in srgb, va
   border-radius: 0.55rem;
   padding: 0.45rem 0.6rem;
 }
-.legendary-medals li[data-earned='true'] { border-color: var(--legendary-color, #b99549); }
-.legendary-medals li[data-earned='true'] svg { color: var(--legendary-color, #ffda7c); }
+.legendary-medals li[data-medal-earned='true'] { border-color: var(--legendary-color, #b99549); }
+.legendary-medals li[data-medal-earned='true'] svg { color: var(--legendary-color, #ffda7c); }
 .legendary-medals small { display: block; color: #acb7d9; }
-.legendary-medals li[data-earned='false'] { color: #a4afce; }
+.legendary-medals li[data-medal-earned='false'] { color: #a4afce; }
 
 .shop-card__title-row {
   display: flex;

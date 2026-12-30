@@ -22,7 +22,8 @@ A fejlesztés a [#11-es Multiverzum PR](https://github.com/vherczeg/brainrot-def
 
 - [x] Szabályok és mentési kompatibilitás egység- és integrációs tesztekkel.
 - [x] Valódi egér, érintés és billentyűzet asztali és mobil böngészőben.
-- [ ] Kampány és Multiverzum szimulációja és a teljes GitHub Actions-futás.
+- [x] Kampány és Multiverzum szimulációja.
+- A teljes GitHub Actions-ellenőrzés a [#11-es PR-on](https://github.com/vherczeg/brainrot-defense/pull/11/checks) követhető.
 
 A célzott böngészőtesztek az `npx playwright test tests/e2e/abel-mechanics.spec.ts`
 paranccsal futtathatók. A gazdasági és csataszimulációt az
@@ -43,4 +44,8 @@ A csapatok harci eredménye közel azonos volt. A legendás változat a Végtele
 999. hullámon átlagosan 61,4 másodperc alatt győzött a kézzel épített csapat
 70,1 másodpercével szemben. Mindkét összeállítás 32/32-szer nyert ebben a
 próbában. Ezek előrehaladott, felkészített seregek mérései.
+
+További 768 csata futott 14 férőhellyel, 21-es Sereg ereje és Sereg szíve
+fejlesztéssel. A Végtelen 999. hullámon a 10. rangig fejlődött sereg 20/32,
+a legendás sereg 32/32 csatát nyert. A két mérés összesen 5415 csatát fed le.
 

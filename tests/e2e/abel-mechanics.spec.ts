@@ -114,7 +114,7 @@ test('drags a warrior to Ábel’s star on a full board and cannot spend the sta
   await expect(page.getByTestId('save-status')).toHaveClass(/save-status--saved/);
   await page.reload();
   await page.getByTestId('menu-trophies').click();
-  await expect(page.getByTestId('trophy-room').getByText('Ábel szerencséje')).toBeVisible();
+  await expect(page.getByTestId('trophy-room').locator('[data-medal-earned="true"]').getByText('Ábel szerencséje')).toBeVisible();
   await expect(
     page.getByTestId('trophy-room').getByText(/Felhasznált Szerencsecsillagok · 1/),
   ).toBeVisible();
