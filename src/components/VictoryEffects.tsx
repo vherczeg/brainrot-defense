@@ -28,7 +28,7 @@ export function VictoryEffects({
   return (
     <>
       <div
-        className="victory-banner"
+        className={bosses.length > 1 ? 'victory-banner victory-banner--lineup' : 'victory-banner'}
         style={{ '--boss-color': accent } as CSSProperties}
         data-testid="victory-banner"
       >

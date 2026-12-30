@@ -2854,7 +2854,7 @@ ol {
   align-items: center;
 }
 
-.victory-banner__portraits svg + svg {
+.victory-banner__portraits > :not(:first-child) {
   margin-left: -25px;
 }
 
@@ -2880,9 +2880,28 @@ ol {
     linear-gradient(108deg, #543d32, #222750 85%);
 }
 
-[data-victory-tier='finale'] .victory-banner__portraits svg {
+[data-victory-tier='finale'] .victory-banner__portraits > * {
   width: 90px;
   height: 90px;
+}
+
+@media (max-width: 560px) {
+  .victory-banner--lineup {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    padding: 0.6rem 0.7rem 0.7rem;
+  }
+
+  .victory-banner.victory-banner--lineup .victory-banner__portraits > * {
+    width: 60px;
+    height: 60px;
+  }
+
+  .victory-banner--lineup .victory-banner__name {
+    font-size: 0.88rem;
+    line-height: 1.35;
+  }
 }
 
 .result-first-boss {

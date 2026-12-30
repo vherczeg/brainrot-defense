@@ -138,6 +138,13 @@ test('saves a Jungle trophy and exposes it in the main menu', async ({ page }, t
   await expect(result.getByTestId('world-trophy')).toContainText('A Dzsungel Méregszíve', { timeout: 35_000 });
   await expect(result.locator('[data-victory-tier]')).toHaveAttribute('data-victory-tier', 'finale');
   await expect(result.locator('[data-victory-tier]')).toHaveAttribute('data-celebrating', 'false');
+  if (testInfo.project.name === 'mobile-chromium') {
+    const banner = result.getByTestId('victory-banner');
+    await expect(banner).toHaveCSS('flex-direction', 'column');
+    const portraits = (await banner.locator('.victory-banner__portraits').boundingBox())!;
+    const names = (await banner.locator('.victory-banner__name').boundingBox())!;
+    expect(portraits.y + portraits.height).toBeLessThan(names.y);
+  }
   await result.getByTestId('result-menu').click();
   await page.reload();
   await page.getByTestId('menu-trophies').click();
