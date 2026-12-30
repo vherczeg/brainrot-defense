@@ -9,8 +9,9 @@ PR már tartalmazza ugyanezt a javítást. Az éles verzió átadása külön d�
 - [x] Dzsungel: profilonként állandó különleges hullámok, regeneráció, finálé, böngészőpróba.
 - [x] A többi világ, veszélyjelzések, taktika és ellenfélelőnézet.
 - [x] Csataelemzés, ünneplés, trófeaszoba, visszafelé kompatibilis adatok.
-- [ ] Valódi gazdasággal tesztelt előrehaladás, több száz felállás, nehézségi eredmények.
-- [ ] Grafikus próba mind a kilenc világban, teljes tesztkészlet, #11 frissítése és CI.
+- [x] Valódi gazdasággal tesztelt előrehaladás, több száz felállás, nehézségi eredmények.
+- [x] Grafikus próba mind a kilenc világban, #11 frissítése.
+- [ ] A teljes GitHub Actions-futás ellenőrzése.
 
 ## Kipróbálás és ellenőrzés
 
@@ -25,6 +26,22 @@ PR már tartalmazza ugyanezt a javítást. Az éles verzió átadása külön d�
 - A bossok saját szerepköre és szintje megmarad. A sokbosszos felállások
   együttes életerejét és támadását a hullám létszámához és szakaszához
   igazítjuk. A különleges eseményeknél az előnézet jelzi a szabályt.
+
+## Az első ellenőrzések eredménye
+
+- 12 kampányfuttatás a tényleges gazdasággal (6516 csata), 252 külön auditprofil
+  (1728 csata) és 144 külön próba a 999. hullámon. A 999. hullámos csapatot
+  a Normál kampány futtatása során vásároltuk és egyesítettük.
+- A 999. hullám Végtelenen a Villámháborúval és a Totális támadással egyaránt
+  12/12 győzelmet hozott. A Kiegyensúlyozott és a Vasfal 0/12-t. A 18-as
+  seregben kilenc 10. rangú Krokodil és egy-egy 1–9. rangú Krokodil volt.
+- A hosszú, Nehéz és Végtelen kampányfuttatások még találtak falakat. Ez a
+  #11 leírásában külön szerepel a 999. hullám győztes próbáitól.
+- A 2026-12-30-i Actions-futásban a lint, a TypeScript, az 504 unit és
+  integration teszt, a build és az asset-ellenőrzés átment. A böngészőteszt
+  176 sikeres teszt mellett két Dzsungel-próbán hibázott. A teszt a gyors
+  győzelem és a „Feladás” közötti időzítéstől függött. A választott taktika
+  visszatöltését most a csata előtt ellenőrzi, majd megvárja az élő csataórát.
 
 A mentési sémát csak opcionális mezőkkel bővítjük. A már teljesített világok
 trófeái visszamenőleg is láthatók lesznek. A régi mentésekhez hiányzó harci

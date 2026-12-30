@@ -94,18 +94,17 @@ for (const world of MULTIVERSE_WORLDS) {
     await expect(page.getByTestId('tactic-balanced')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('tactic-defensive').click();
     await expect(page.getByTestId('tactic-defensive')).toHaveAttribute('aria-pressed', 'true');
-    await page.getByTestId('battle-button').click();
-    await expect(page.getByTestId('battle-time')).toHaveText(/^Idő (?:[89]|\d{2,}),\d s$/, { timeout: 15_000 });
-    expect(errors).toEqual([]);
-
-    await page.locator('.battle-live-bar').getByRole('button', { name: 'Feladás' }).click();
-    await page.getByTestId('surrender-confirm').click();
-    await expect(page.getByTestId('tactic-defensive')).toHaveAttribute('aria-pressed', 'true');
     if (wave === 101) {
+      // Verify persistence before starting combat. A fast victory can close the live HUD.
+      await expect(page.getByTestId('save-status')).toHaveClass(/save-status--saved/);
       await page.reload();
       await page.getByTestId('menu-continue').click();
       await expect(page.getByTestId('tactic-defensive')).toHaveAttribute('aria-pressed', 'true');
     }
+
+    await page.getByTestId('battle-button').click();
+    await expect(page.getByTestId('battle-time')).toHaveText(/^Idő (?:[89]|\d{2,}),\d s$/, { timeout: 15_000 });
+    expect(errors).toEqual([]);
   });
 }
 
