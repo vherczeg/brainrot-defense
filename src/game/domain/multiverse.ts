@@ -1,5 +1,6 @@
 import { ENEMY_DEFINITIONS, MAX_ENEMY_LEVEL, enemyStats } from './enemies';
 import { eventForWave, worldForWave, type WorldRule } from './multiverseWorlds';
+import { multiverseChallenge } from './multiverseChallenges';
 import {
   ALLY_ROW_START,
   BOARD_COLS,
@@ -159,25 +160,27 @@ export function multiverseWaveForProfile(profileId: string, waveId: number): Wav
   const minBosses = Math.max(2, maxBosses - 5);
   const bossCount = openingCount ?? minBosses + Math.floor(countRoll * (maxBosses - minBosses + 1));
   const world = worldForWave(waveId);
-  const event = world && eventForWave(world, waveId, (id) => randomSequence(profileId, id)());
+  const challenge = multiverseChallenge(waveId);
+  const event = world && !challenge ? eventForWave(world, waveId, (id) => randomSequence(profileId, id)()) : undefined;
   const worldFinale = waveId === world?.end;
   const variation = randomSequence(profileId, waveId + 1000);
-  const challenge = Math.floor(variation() * (world?.rules.length ?? 1));
+  const ruleIndex = Math.floor(variation() * (world?.rules.length ?? 1));
   const selectedRules = world?.id === 'chaos'
-    ? [world.rules[challenge]!, world.rules[(challenge + 3) % world.rules.length]!]
-    : world?.id === 'end' && !finale ? [world.rules[challenge]!] : world?.rules ?? [];
+    ? [world.rules[ruleIndex]!, world.rules[(ruleIndex + 3) % world.rules.length]!]
+    : world?.id === 'end' && !finale ? [world.rules[ruleIndex]!] : world?.rules ?? [];
   const rules = new Set<WorldRule>(selectedRules);
   if (event === 'twins') rules.add('links');
   if (event === 'healers') rules.add('growth');
-  const featured = world && worldFinale
+  const challengeBosses = challenge?.bosses?.flatMap(({ typeId }) => typeId ? [typeId] : []);
+  const featured = challengeBosses ?? (world && worldFinale
     ? world.bosses
     : event === 'twins'
       ? ['chaos-twin-warrior', 'chaos-twin-healer'] as const
       : world && offset >= OPENING_BOSS_COUNTS.length && event !== 'healers'
       ? [world.bosses[Math.floor(random() * world.bosses.length)]!]
-      : [];
+      : []);
   const bossTypes = finale
-    ? [...FINALE_BOSSES, ...FINALE_BOSSES]
+    ? challengeBosses ?? [...FINALE_BOSSES, ...FINALE_BOSSES]
     : event === 'titan'
       ? [world!.bosses.find((id) => !ENEMY_DEFINITIONS[id].abilities?.summon) ?? 'mega-brainrot-gorilla']
       : chooseBosses(
@@ -193,10 +196,14 @@ export function multiverseWaveForProfile(profileId: string, waveId: number): Wav
   const fullStrengthHp = 52_000 + 68_000 * progress;
   const lateWaveBudget = 53_000 + 32_000 * Math.min(1, offset / 19) + 770_000 * progress ** 1.55;
   const encounterBudget = lateWaveBudget * (finale ? 1.18 : 1 + (legacyBossCount - 2) * 0.07);
+  const reserved = new Set(challenge?.bosses?.map(({ cell }) => cell.row * BOARD_COLS + cell.col));
+  const freeBossCells = Array.from({ length: ENEMY_CELLS }, (_, index) => ({
+    col: BOSS_COLUMNS[index % BOARD_COLS]!, row: Math.floor(index / BOARD_COLS),
+  })).filter(({ col, row }) => !reserved.has(row * BOARD_COLS + col));
   const enemies: WaveEnemyConfig[] = bossTypes.map((typeId, index) => {
     const definition = ENEMY_DEFINITIONS[typeId];
     const individualHp = typeId === 'mega-chaos-king' ? fullStrengthHp * 1.25 : fullStrengthHp;
-    const previousIndex = finale ? index % FINALE_BOSSES.length : index;
+    const previousIndex = finale ? FINALE_BOSSES.indexOf(typeId) : index;
     const existingHp =
       previousIndex < legacyBossCount
         ? (encounterBudget / legacyBossCount) *
@@ -205,12 +212,7 @@ export function multiverseWaveForProfile(profileId: string, waveId: number): Wav
         : 0;
     const targetHp = event === 'titan' ? fullStrengthHp * 3.8 : Math.max(individualHp, existingHp);
     const level = levelForHp(typeId, targetHp);
-    return {
-      typeId,
-      level,
-      col: BOSS_COLUMNS[index % BOARD_COLS]!,
-      row: Math.floor(index / BOARD_COLS),
-    };
+    return { typeId, level, ...(challenge?.bosses?.[index]?.cell ?? freeBossCells.shift()!) };
   });
 
   if (!finale && event !== 'titan') {
@@ -265,6 +267,7 @@ export function multiverseWaveForProfile(profileId: string, waveId: number): Wav
       multiverse: {
         world,
         finale: worldFinale,
+        ...(challenge ? { challenge } : {}),
         rules: [...rules],
         bossHpFactor,
         bossAttackFactor,

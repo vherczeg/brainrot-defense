@@ -128,6 +128,129 @@ describe('Multiverse world rules and records', () => {
   });
 });
 
+describe('Tactical finales', () => {
+  const ticks = (seconds: number) => Math.round(seconds / FIXED_TICK_SECONDS);
+  const ranged = [unit('unit-1', 'laser-crocodile', 8, 1, 4, 60000)];
+
+  it('reserves distinct enemy cells, keeps the tutorials separate and leaves the 101st wave unchanged', () => {
+    for (const waveId of [180, 200, 280, 300, 380, 400, 500, 600, 800, 999]) {
+      const wave = multiverseWaveForProfile(profile, waveId);
+      expect(wave.multiverse?.challenge).toBeDefined();
+      expect(new Set(wave.enemies.map(({ col, row }) => `${col}:${row}`)).size).toBe(wave.enemies.length);
+      expect(wave.enemies.every(({ col, row }) => col >= 0 && col < 6 && row >= 0 && row < 3)).toBe(true);
+      expect(wave).toEqual(multiverseWaveForProfile(profile, waveId));
+    }
+    expect(multiverseWaveForProfile(profile, 101).multiverse?.challenge).toBeUndefined();
+  });
+
+  it('keeps the first Regeneration lesson on one boss and counts an interrupted pulse', () => {
+    const wave = multiverseWaveForProfile(profile, 200);
+    const initial = createBattleState(ranged, wave);
+    expect(initial.units.filter((entry) => entry.worldRules?.includes('growth'))).toHaveLength(1);
+    const units = initial.units.map((entry) => ({
+      ...entry, frozenSec: 1, hp: entry.hp - 100, regenerationInterrupted: true,
+    }));
+    const result = stepBattle({ ...initial, units, ticks: ticks(4) });
+    expect(result.events).toContainEqual(expect.objectContaining({ type: 'world-response', kind: 'regeneration-stopped' }));
+    expect(result.events.some(({ type }) => type === 'heal')).toBe(false);
+    const recorder = new BattleRecorder();
+    recorder.record(result.state, result.events);
+    expect(recorder.summarize(result.state).challenge?.regenerationStopped).toBe(1);
+  });
+
+  it('gives both ice leaders extra armor that the laser bypasses', () => {
+    const wave = multiverseWaveForProfile(profile, 300);
+    const state = createBattleState(ranged, wave);
+    const leaders = state.units.filter(({ worldRules }) => worldRules?.includes('ice'));
+    expect(leaders.map(({ iceArmorBonus }) => iceArmorBonus)).toEqual([0.18, 0.18]);
+    for (const leader of leaders) {
+      const damage = (attackKind: 'laser' | 'melee', iceArmorBonus: number) => {
+        const [attacker] = state.units;
+        const units = [
+          { ...attacker!, x: leader.x, y: leader.y + 1, attackKind },
+          { ...leader, frozenSec: 1, iceArmorBonus },
+        ];
+        const impact = stepBattle({ ...state, units }).events.find(
+          (event) => event.type === 'damage' && event.unitId === leader.id,
+        );
+        if (impact?.type !== 'damage') throw new Error('Expected the attack to hit the ice leader');
+        return impact.amount;
+      };
+      expect(damage('melee', 0.18)).toBeLessThan(damage('melee', 0));
+      expect(damage('laser', 0.18)).toBe(damage('laser', 0));
+    }
+  });
+
+  it('uses the announced lava tiles for both warnings and their matching hits', () => {
+    const wave = multiverseWaveForProfile(profile, 400);
+    const initial = createBattleState(ranged, wave, 888);
+    for (const hazard of wave.multiverse!.challenge!.hazards!) {
+      const cell = hazard.cells[0]!;
+      const units = initial.units.map((entry) => ({
+        ...entry, frozenSec: 1,
+        ...(entry.team === 'ally' ? { x: cell.col + 0.5, y: cell.row + 0.5 } : {}),
+      }));
+      const warning = stepBattle({ ...initial, units, ticks: ticks(hazard.warnAtSec) });
+      expect(warning.events).toEqual(hazard.cells.map((tile) => ({ type: 'world-hazard', ...tile, lightning: false })));
+      const strike = stepBattle({ ...initial, units, ticks: ticks(hazard.warnAtSec + 2) });
+      expect(strike.events).toMatchObject([{ type: 'damage', source: 'hazard', unitId: 'unit-1' }]);
+    }
+  });
+
+  it('holds the shield leaders until six seconds and gives lightning a real shield window', () => {
+    const wave = multiverseWaveForProfile(profile, 500);
+    const state = createBattleState([unit('unit-1', 'lightning-scorpion', 8, 1, 3)], wave);
+    const leaders = state.units.filter((entry) => entry.worldRules?.includes('machines'));
+    expect(leaders.map(({ x }) => x)).toEqual([1.5, 4.5]);
+    const units = state.units.map((entry) => entry.id === leaders[0]?.id
+      ? entry
+      : { ...entry, frozenSec: 10 });
+    const still = stepBattle({ ...state, units, ticks: ticks(6) - 1 }).state.units.find(({ id }) => id === leaders[0]?.id);
+    const released = stepBattle({ ...state, units, ticks: ticks(6) }).state.units.find(({ id }) => id === leaders[0]?.id);
+    expect(still?.y).toBe(leaders[0]?.y);
+    expect(released!.y).toBeGreaterThan(still!.y);
+
+    const close = state.units.map((entry) => entry === leaders[0] || entry.team === 'ally' ? entry : { ...entry, alive: false });
+    const strike = stepBattle({ ...state, units: close });
+    expect(strike.events).toContainEqual(expect.objectContaining({ type: 'world-response', kind: 'shield-opened' }));
+    expect(strike.state.units.find(({ id }) => id === leaders[0]?.id)?.shieldDownSec).toBeGreaterThan(2.9);
+  });
+
+  it('lets the announced shade jump, handles a full rear rank, and lets frost stop either action', () => {
+    const troops = [unit('unit-1', 'frost-owl', 8, 4, 5), unit('unit-2', 'armored-rhino', 8, 5, 5)];
+    const wave = multiverseWaveForProfile(profile, 600);
+    const state = createBattleState(troops, wave);
+    const frozenAllies = state.units.map((entry) => ({ ...entry, frozenSec: entry.team === 'ally' ? 1 : 0 }));
+    const ambush = { ...state, units: frozenAllies, ticks: ticks(8) };
+    expect(stepBattle(ambush).events).toContainEqual(expect.objectContaining({ type: 'world-response', kind: 'ambush-strike' }));
+    const withOpening = frozenAllies.map((entry) => entry.id === 'unit-2' ? { ...entry, x: 2.5 } : entry);
+    expect(stepBattle({ ...ambush, units: withOpening }).events)
+      .toContainEqual(expect.objectContaining({ type: 'world-blink', to: { x: 5.5, y: 5.5 } }));
+    const cooled = frozenAllies.map((entry) => entry.typeId === 'shadow-prince' ? { ...entry, frozenSec: 1 } : entry);
+    const countered = stepBattle({ ...ambush, units: cooled }).events;
+    expect(countered).toContainEqual(expect.objectContaining({ type: 'world-response', kind: 'ambush-stopped' }));
+    expect(countered.some((event) => event.type === 'world-blink')).toBe(false);
+  });
+
+  it('keeps two shield pairs at 800 and nine reciprocal pairs at 999 with timed activation', () => {
+    const crystal = createBattleState(ranged, multiverseWaveForProfile(profile, 800));
+    expect(crystal.units.filter((entry) => entry.linkedBossId)).toHaveLength(4);
+    const finale = createBattleState(ranged, multiverseWaveForProfile(profile, 999));
+    const bosses = finale.units.filter((entry) => entry.isBoss);
+    expect(bosses).toHaveLength(18);
+    for (const boss of bosses) {
+      const partner = bosses.find(({ id }) => id === boss.linkedBossId);
+      expect(partner?.linkedBossId).toBe(boss.id);
+      expect(Math.abs(partner!.x - boss.x)).toBe(1);
+    }
+    expect(bosses.filter(({ linksActive }) => linksActive !== false)).toHaveLength(6);
+    const at = (seconds: number) => stepBattle({ ...finale, ticks: ticks(seconds) }).state.units
+      .filter(({ isBoss, linksActive }) => isBoss && linksActive !== false);
+    expect(at(8)).toHaveLength(12);
+    expect(at(14)).toHaveLength(18);
+  });
+});
+
 describe('Az Elveszett Dzsungel', () => {
   it('schedules readable, repeatable events with gaps of 12 to 18 waves', () => {
     const waves = Array.from({ length: 100 }, (_, index) =>

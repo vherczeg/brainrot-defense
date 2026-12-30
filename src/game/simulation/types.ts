@@ -112,6 +112,13 @@ export interface BattleUnit {
   readonly royalGuard?: boolean;
   readonly multiverseAlly?: boolean;
   readonly shieldDownSec?: number;
+  readonly holdUntilSec?: number;
+  readonly regenerationPulse?: number;
+  readonly shieldFraction?: number;
+  readonly iceArmorBonus?: number;
+  readonly linkProtection?: number;
+  readonly linkAtSec?: number;
+  readonly linksActive?: boolean;
 }
 
 export interface BattleState {
@@ -138,6 +145,11 @@ export type DamageSource = 'attack' | 'poison' | 'spin-aura' | 'thorns' | 'explo
 export type BattleEvent =
   | { readonly type: 'world-hazard'; readonly col: number; readonly row: number; readonly lightning: boolean }
   | { readonly type: 'world-blink'; readonly from: BattlePoint; readonly to: BattlePoint }
+  | {
+      readonly type: 'world-response';
+      readonly kind: 'regeneration-stopped' | 'shield-opened' | 'ambush-stopped' | 'ambush-strike';
+      readonly at: BattlePoint;
+    }
   | {
       readonly type: 'attack';
       readonly attackerId: string;
@@ -166,6 +178,7 @@ export type BattleEvent =
       readonly source?: DamageSource;
       readonly blocked?: boolean;
       readonly amplified?: boolean;
+      readonly machineShield?: boolean;
     }
   | {
       readonly type: 'death';

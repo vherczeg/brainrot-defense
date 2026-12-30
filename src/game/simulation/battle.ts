@@ -209,19 +209,26 @@ export function createBattleState(
   });
 
   const bossCount = wave.enemies.filter(({ typeId }) => ENEMY_DEFINITIONS[typeId].isBoss).length;
+  const challenge = encounter?.challenge;
+  const scopedRules = new Set(challenge?.bosses?.flatMap(({ rules }) => rules ?? []));
+  const sharedRules = encounter?.rules.filter((rule) => !scopedRules.has(rule));
   const enemyUnits: BattleUnit[] = wave.enemies.map((config, index) => {
     const stats = enemyStatsForDifficulty(config.typeId, config.level, difficulty, wave.id);
     const abilities = enemyAbilities(config.typeId);
     const position = cellCenter(config.col, config.row);
     const isBoss = ENEMY_DEFINITIONS[config.typeId].isBoss;
-    const rules = isBoss ? encounter?.rules : undefined;
+    const assignment = challenge?.bosses?.[index];
+    const rules = isBoss && sharedRules ? [...sharedRules, ...(assignment?.rules ?? [])] : undefined;
     const teamHp = isBoss ? encounter?.bossHpFactor ?? 1 : encounter ? 0.8 : 1;
     const teamAttack = isBoss ? encounter?.bossAttackFactor ?? 1 : encounter ? 0.8 : 1;
 
     const maxHp = Math.max(1, Math.round(stats.maxHp * teamHp * hpRelief));
     const stormChain = isBoss && rules?.includes('storm') && index % 3 === 0;
     const chain = enemyChain(config.typeId);
-    const linkIndex = wave.id === 999 ? (index + bossCount / 2) % bossCount : index ^ 1;
+    const pair = challenge?.pairs?.find(([first, second]) => first === index || second === index);
+    const defaultPartner = wave.id === 999 ? (index + bossCount / 2) % bossCount : index ^ 1;
+    const partnerIndex = pair ? (pair[0] === index ? pair[1] : pair[0]) : defaultPartner;
+    const linked = rules?.includes('links') && partnerIndex < bossCount && (!challenge?.pairs || pair);
     return {
       id: `enemy-${wave.id}-${index + 1}`,
       team: 'enemy',
@@ -246,7 +253,13 @@ export function createBattleState(
       alive: true,
       isBoss,
       ...(rules ? { worldRules: rules } : {}),
-      ...(rules?.includes('links') && linkIndex < bossCount ? { linkedBossId: `enemy-${wave.id}-${linkIndex + 1}` } : {}),
+      ...(linked ? { linkedBossId: `enemy-${wave.id}-${partnerIndex + 1}` } : {}),
+      ...(assignment?.holdUntilSec ? { holdUntilSec: assignment.holdUntilSec } : {}),
+      ...(assignment?.regenerationPulse ? { regenerationPulse: assignment.regenerationPulse } : {}),
+      ...(assignment?.shieldFraction ? { shieldFraction: assignment.shieldFraction } : {}),
+      ...(assignment?.iceArmorBonus ? { iceArmorBonus: assignment.iceArmorBonus } : {}),
+      ...(assignment?.linkProtection ? { linkProtection: assignment.linkProtection } : {}),
+      ...(assignment?.linkAtSec ? { linkAtSec: assignment.linkAtSec, linksActive: false } : {}),
       ...(wave.multiverse?.event === 'guard' && index === 0 ? { royalGuard: true } : {}),
       abilities,
       slowAbility: rules?.includes('ice')
@@ -299,6 +312,7 @@ export function mitigatedDamage(rawDamage: number, armor: number): number {
 interface MutableUnit extends BattleUnit {
   regenerationInterrupted?: boolean;
   shieldDownSec?: number;
+  linksActive?: boolean;
   hp: number;
   guardianWard?: number;
   x: number;
@@ -454,7 +468,10 @@ function applyDamage(
   const lightning = options.attackKind === 'lightning';
   const laser = options.attackKind === 'laser';
   if (lightning && rules?.includes('growth')) target.regenerationInterrupted = true;
-  if (lightning && rules?.includes('machines')) target.shieldDownSec = 3;
+  if (lightning && rules?.includes('machines')) {
+    if (!target.shieldDownSec) events.push({ type: 'world-response', kind: 'shield-opened', at: pointOf(target) });
+    target.shieldDownSec = 3;
+  }
   const vulnerable = (target.spinShield?.vulnerableSec ?? 0) > 1e-9;
   const phased = target.phaseShift?.active ?? false;
   let multiplier = vulnerable ? VULNERABLE_DAMAGE_MULTIPLIER : 1;
@@ -467,10 +484,11 @@ function applyDamage(
     }
   }
 
-  if (rules?.includes('machines') && !target.shieldDownSec) multiplier *= 0.82;
-  if (target.linkedBossId && !lightning && !laser &&
+  const machineShield = Boolean(rules?.includes('machines') && !target.shieldDownSec);
+  if (machineShield) multiplier *= 1 - (target.shieldFraction ?? 0.18);
+  if (target.linkedBossId && target.linksActive !== false && !lightning && !laser &&
       options.units?.some(({ id, alive }) => id === target.linkedBossId && alive)) {
-    multiplier *= 0.86;
+    multiplier *= 1 - (target.linkProtection ?? 0.14);
   }
   let armor = effectiveArmor(target, options.units);
   if (target.multiverseAlly && target.typeId !== 'armored-rhino' && options.units?.some((unit) =>
@@ -479,7 +497,7 @@ function applyDamage(
     armor += 0.1;
   }
   if (rules && target.slow && options.attackKind && options.attackKind !== 'frost') multiplier *= 1.12;
-  if (rules?.includes('ice') && !laser) armor += 0.08;
+  if (rules?.includes('ice') && !laser) armor += target.iceArmorBonus ?? 0.08;
   if (target.royalGuard && options.units?.some((unit) =>
     unit.alive && !unit.isBoss && unit.team === target.team && entityDistance(unit, target) < 2)) {
     armor += 0.1;
@@ -502,6 +520,7 @@ function applyDamage(
     at: pointOf(target),
     source,
     blocked: amount === 0,
+    ...(machineShield ? { machineShield } : {}),
     ...(source === 'attack' && multiplier > 1 ? { amplified: true } : {}),
   });
 
@@ -965,8 +984,13 @@ function tickWorld(
       if (!unit.alive || !unit.worldRules?.includes('growth')) continue;
       const interrupted = unit.regenerationInterrupted;
       unit.regenerationInterrupted = false;
-      if (interrupted) continue;
-      const fraction = encounter.event === 'healers' || encounter.finale ? 0.02 : 0.01;
+      if (interrupted) {
+        if (unit.hp < unit.maxHp && encounter.challenge) {
+          events.push({ type: 'world-response', kind: 'regeneration-stopped', at: pointOf(unit) });
+        }
+        continue;
+      }
+      const fraction = unit.regenerationPulse ?? (encounter.event === 'healers' || encounter.finale ? 0.02 : 0.01);
       const amount = Math.min(unit.maxHp - unit.hp, Math.round(unit.maxHp * fraction));
       if (amount <= 0) continue;
       unit.hp += amount;
@@ -977,7 +1001,12 @@ function tickWorld(
     }
   }
 
-  if (encounter.rules.includes('shadows') && state.ticks === 8 * perSecond) {
+  const ambush = encounter.challenge?.ambush;
+  if (ambush && state.ticks === ambush.atSec * perSecond) {
+    const shadow = units.find(({ id, alive }) => id === `enemy-${state.waveId}-${ambush.boss + 1}` && alive);
+    if (shadow) triggerAnnouncedAmbush(shadow, ambush.columns, units, events);
+  }
+  if (!ambush && encounter.rules.includes('shadows') && state.ticks === 8 * perSecond) {
     const shadow = units.find((unit) =>
       unit.alive && unit.worldRules?.includes('shadows') && !unit.slow && unit.frozenSec <= 0);
     if (shadow) {
@@ -998,16 +1027,18 @@ function tickWorld(
   const lightning = encounter.rules.includes('storm') || encounter.event === 'storm';
   if (!lightning && !encounter.rules.includes('lava')) return;
   const interval = 6 * perSecond;
-  if (state.ticks < interval) return;
+  if (state.ticks < (encounter.challenge?.firstStormSec ?? 6) * perSecond) return;
   const phase = state.ticks % interval;
   if (phase !== 0 && phase !== 2 * perSecond) return;
 
   const region = Math.floor(state.ticks / interval);
   const firstTile = ((state.seed >>> 0) % (BOARD_COLS * 4) + region * 7) % (BOARD_COLS * 4);
-  for (let index = 0; index < 3; index += 1) {
-    const tile = (firstTile + index * 9) % (BOARD_COLS * 4);
-    const col = tile % BOARD_COLS;
-    const row = ALLY_ROW_START - 1 + Math.floor(tile / BOARD_COLS);
+  const cells = encounter.challenge?.hazards?.[region - 1]?.cells ??
+    [0, 9, 18].map((offset) => {
+      const tile = (firstTile + offset) % (BOARD_COLS * 4);
+      return { col: tile % BOARD_COLS, row: ALLY_ROW_START - 1 + Math.floor(tile / BOARD_COLS) };
+    });
+  for (const { col, row } of cells) {
     if (phase === 0) {
       events.push({ type: 'world-hazard', col, row, lightning });
       continue;
@@ -1020,6 +1051,39 @@ function tickWorld(
       });
     }
   }
+}
+
+function triggerAnnouncedAmbush(
+  shadow: MutableUnit,
+  columns: readonly number[],
+  units: readonly MutableUnit[],
+  events: BattleEvent[],
+): void {
+  if (shadow.slow || shadow.frozenSec > 0) {
+    events.push({ type: 'world-response', kind: 'ambush-stopped', at: pointOf(shadow) });
+    return;
+  }
+  const row = BOARD_ROWS - 1;
+  const col = columns.find((column) => !units.some((unit) =>
+    unit.alive && Math.floor(unit.x) === column && Math.floor(unit.y) === row,
+  ));
+  if (col !== undefined) {
+    const from = pointOf(shadow);
+    shadow.x = col + 0.5;
+    shadow.y = row + 0.5;
+    events.push({ type: 'world-blink', from, to: pointOf(shadow) });
+    return;
+  }
+
+  const targets = units.filter((unit) =>
+    unit.alive && unit.team === 'ally' && columns.includes(Math.floor(unit.x)),
+  ).sort((a, b) => a.y - b.y || compareUnitIds(a.id, b.id));
+  const front = targets[0];
+  if (!front) return;
+  events.push({ type: 'world-response', kind: 'ambush-strike', at: pointOf(front) });
+  applyDamage(front, shadow.attack * 1.5, events, {
+    source: 'attack', attackerId: shadow.id, attackKind: shadow.attackKind, units,
+  });
 }
 
 export function stepBattle(state: BattleState): BattleStepResult {
@@ -1050,6 +1114,11 @@ export function stepBattle(state: BattleState): BattleStepResult {
     }
   }
 
+  for (const unit of units) {
+    if (unit.linkAtSec !== undefined && !unit.linksActive && state.ticks * FIXED_TICK_SECONDS >= unit.linkAtSec) {
+      unit.linksActive = true;
+    }
+  }
   tickWorld(state, units, events);
 
   for (const unit of units) {
@@ -1151,7 +1220,9 @@ export function stepBattle(state: BattleState): BattleStepResult {
     }
 
     if (distance > unit.range + 1e-9) {
-      moveToward(unit, target, FIXED_TICK_SECONDS);
+      if ((unit.holdUntilSec ?? 0) <= state.ticks * FIXED_TICK_SECONDS) {
+        moveToward(unit, target, FIXED_TICK_SECONDS);
+      }
       continue;
     }
 

@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useGameController } from '../app/ControllerContext';
 import type { AppSnapshot, SaveStatus } from '../app/controller';
 import { formatNumber, t } from '../localization';
 import { playableAlliedCellCount } from '../game/domain/grid';
 import { resolveWave } from '../game/domain/mirrorInvasion';
 import { isLuckyStarWave } from '../game/domain/luckyStar';
+import { challengeMarks } from '../game/domain/multiverseChallenges';
 import { AccessiblePlacement } from './AccessiblePlacement';
 import { BattleHud } from './BattleHud';
 import { BossEntrance } from './BossEntrance';
@@ -45,19 +46,36 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
   const [arenaReady, setArenaReady] = useState(false);
   const handleArenaReady = useCallback(() => setArenaReady(true), []);
   const profile = snapshot.activeProfile;
+  const savedStar = profile?.legendaryProgress?.star;
+  const starDeadline = savedStar && savedStar.wave === profile?.currentWave && !savedStar.used
+    ? savedStar.expiresAt
+    : undefined;
+  const [starClock, setStarClock] = useState(Date.now);
+  useEffect(() => {
+    if (starDeadline === undefined || starDeadline <= starClock) return;
+    const timeout = window.setTimeout(
+      () => setStarClock(starDeadline),
+      Math.max(0, starDeadline - Date.now()),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [starClock, starDeadline]);
   if (!profile) return null;
   const phase = snapshot.phase;
   const battle = snapshot.battle;
   const selectedWave = snapshot.practiceWaveId ?? profile.currentWave;
   const displayedWave = phase === 'preparation' ? selectedWave : battle?.waveId ?? selectedWave;
   const wave = resolveWave(profile, displayedWave);
+  const challenge = wave?.multiverse?.challenge;
   const prep = controller.getPrepView();
-  const starLane = phase === 'preparation' && snapshot.practiceWaveId === null &&
+  const hasRankableUnit = profile.characters.some(({ mergeRank }) => mergeRank < prep.maxRank);
+  const starStillAvailable = savedStar?.wave !== profile.currentWave
+    ? hasRankableUnit
+    : starDeadline !== undefined && starDeadline > starClock;
+  const starLane = phase === 'preparation' && snapshot.practiceWaveId === null && starStillAvailable &&
     !profile.completedWaves.includes(profile.currentWave) &&
     isLuckyStarWave(profile.profileId, profile.currentWave);
   const starOffer = arenaReady ? controller.getLuckyStarOffer() : undefined;
-  const canOfferStar = arenaReady && !snapshot.modal &&
-    profile.characters.some(({ mergeRank }) => mergeRank < prep.maxRank);
+  const canOfferStar = arenaReady && !snapshot.modal && hasRankableUnit;
   const save = saveLabel(snapshot.saveStatus);
 
   const openSettings = () => {
@@ -216,6 +234,18 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
                 </button>
               </div>
             </div>
+          ) : null}
+
+          {phase === 'preparation' && challenge ? (
+            <section className="world-warning" aria-label="A hullám különleges szabálya" data-testid="challenge-preview">
+              <p><strong>{challenge.titleHu}</strong> · {challenge.hintHu}</p>
+              {challengeMarks(challenge).map(({ atSec, cells }, index) => (
+                <p key={atSec}>
+                  <span className={index === 0 ? 'challenge-marker--first' : 'challenge-marker--second'}>{index === 0 ? '①' : '②'}</span>{' '}
+                  {atSec}. mp · {cells.map(({ col, row }) => `${'ABCDEF'[col]}${row + 1}`).join(', ')}
+                </p>
+              ))}
+            </section>
           ) : null}
 
           <div className="battlefield-frame panel" data-world={wave?.multiverse?.world.id}>

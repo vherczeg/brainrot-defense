@@ -1,4 +1,5 @@
 import type { EnemyTypeId } from './types';
+import type { MultiverseChallenge } from './multiverseChallenges';
 
 export const MULTIVERSE_EVENTS = {
   guard: {
@@ -205,6 +206,7 @@ export interface MultiverseEncounter {
   readonly event?: MultiverseEventId;
   readonly finale: boolean;
   readonly timeLimitSec?: number;
+  readonly challenge?: MultiverseChallenge;
   readonly rules: readonly WorldRule[];
   readonly bossHpFactor: number;
   readonly bossAttackFactor: number;

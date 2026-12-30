@@ -141,8 +141,10 @@ test('drags a warrior to Ábel’s star on a full board and cannot spend the sta
   await loadProfile(page, profileId, eligibleWave(profileId), setupFullBoard());
   const mobile = testInfo.project.name === 'mobile-chromium';
   const star = page.getByTestId('lucky-star-target');
+  const dock = page.locator('.lucky-star-dock');
   await page.locator('.lucky-star-anchor').scrollIntoViewIfNeeded();
   await expect(star).toHaveAttribute('data-first', 'true');
+  await expect(dock).toBeVisible();
   const gemstone = (await star.locator('.lucky-star-gem').boundingBox())!;
   expect(Math.abs(gemstone.width - gemstone.height)).toBeLessThan(2);
   await dragToStar(page, 1, 10, mobile); // Campaign rank 10 is already maxed.
@@ -152,6 +154,7 @@ test('drags a warrior to Ábel’s star on a full board and cannot spend the sta
   await expect(page.getByTestId('inspector-rank')).toHaveText('10 / 10');
   await expect(page.getByTestId('inspector-xp')).toHaveText('500');
   await expect(star).toHaveCount(0);
+  await expect(dock).toHaveCount(0);
   expect(await coins(page)).toBe(950000);
   expect(await unitCount(page)).toBe(12);
   await expect(page.getByTestId('save-status')).toHaveClass(/save-status--saved/);
@@ -167,6 +170,7 @@ test('drags a warrior to Ábel’s star on a full board and cannot spend the sta
   await page.getByTestId('menu-continue').click();
   await expect(page.getByTestId('battlefield')).toHaveAttribute('data-ready', 'true');
   await expect(star).toHaveCount(0);
+  await expect(dock).toHaveCount(0);
 });
 
 test('allows an accessible star claim after the player selects a warrior', async ({ page }) => {
@@ -196,7 +200,14 @@ test('a late reload keeps the expiry of a previously visible star', async ({ pag
   await page.getByTestId('menu-continue').click();
   await expect(page.getByTestId('battlefield')).toHaveAttribute('data-ready', 'true');
   expect(await star.getAttribute('data-expires-at', { timeout: 5000 })).toBe(deadline);
-  await expect(star).toHaveCount(0, { timeout: 12000 });
+  const dock = page.locator('.lucky-star-dock');
+  await expect(dock).toHaveCount(0, { timeout: 12000 });
+  await expect(star).toHaveCount(0);
+  await page.reload();
+  await page.getByTestId('menu-continue').click();
+  await expect(page.getByTestId('battlefield')).toHaveAttribute('data-ready', 'true');
+  await expect(dock).toHaveCount(0);
+  await expect(star).toHaveCount(0);
   expect(await unitCount(page)).toBe(12);
 });
 

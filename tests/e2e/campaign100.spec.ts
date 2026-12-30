@@ -73,7 +73,7 @@ test('shows the Jungle finale and enters live combat on both screen sizes', asyn
 
   await expect(page.getByRole('heading', { name: /A Méregszív ostroma/, level: 1 })).toBeVisible();
   await expect(page.getByText(/Világfinálé · A Dzsungel Méregszíve/)).toBeVisible();
-  await expect(page.getByText(/megszakítja a következő regenerációt/)).toBeVisible();
+  await expect(page.getByTestId('challenge-preview')).toContainText('A Méregszív két szárnya');
   await page.getByTestId('battle-button').click();
   await expect(page.locator('canvas')).toBeVisible();
   await expect(page.getByText(/csata folyamatban van/i)).toBeVisible();
@@ -408,6 +408,20 @@ test('previews nine boss pairs and announces all 18 bosses in the finale', async
   await expect(stacks.filter({ hasText: '×2' })).toHaveCount(9);
   await page.getByTestId('battle-button').click();
   await expect(page.getByTestId('boss-entrance')).toContainText('18 főbossz érkezik!');
+});
+
+test('shows both lava strikes before battle and removes the preparation markers when fighting', async ({ page }) => {
+  await importProfile(page, armyProfile({
+    currentWave: 400,
+    unlockedWave: 400,
+    completedWaves: Array.from({ length: 399 }, (_, index) => index + 1),
+  }), false);
+  const warning = page.getByTestId('challenge-preview');
+  await expect(warning).toContainText('8. mp · C3, D3, C4, D4, C5');
+  await expect(warning).toContainText('14. mp · A3, B3, A4, B4, A5');
+  await page.getByTestId('battle-button').click();
+  await expect(warning).toHaveCount(0);
+  await expect(page.getByTestId('battle-time')).toBeVisible();
 });
 
 test('can practice a completed campaign or Multiverse wave and return to the saved frontier', async ({

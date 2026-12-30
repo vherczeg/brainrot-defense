@@ -76,8 +76,8 @@ export function WavePreview({ profile, waveId }: { profile: PlayerProfile; waveI
           <p>
             <strong style={{ color: wave.multiverse.world.color }}>{wave.multiverse.world.nameHu}</strong>
           </p>
-          {wave.multiverse.rules.map((rule) => <p key={rule}>{WORLD_RULES[rule]}</p>)}
-          {wave.multiverse.rules.includes('growth') && (wave.multiverse.finale || wave.multiverse.event === 'healers') ? (
+          {!wave.multiverse.challenge && wave.multiverse.rules.map((rule) => <p key={rule}>{WORLD_RULES[rule]}</p>)}
+          {!wave.multiverse.challenge && wave.multiverse.rules.includes('growth') && (wave.multiverse.finale || wave.multiverse.event === 'healers') ? (
             <p>A bossok regenerációja ezen a hullámon 2% négy másodpercenként.</p>
           ) : null}
           {wave.multiverse.finale && wave.id !== 999 ? (

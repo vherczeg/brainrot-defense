@@ -27,6 +27,7 @@ import { drawCreatureArtToGraphics } from '../creatureArtPhaser';
 import { CreatureRig } from '../creatureRig';
 import { arenaForWave, DEFAULT_ARENA, preloadDefinitiveArenas } from '../definitiveArena';
 import { worldForWave } from '../../domain/multiverseWorlds';
+import { challengeMarks, multiverseChallenge } from '../../domain/multiverseChallenges';
 import {
   definitiveAppearance,
   DEFINITIVE_ORIGIN,
@@ -584,6 +585,35 @@ export class BattleScene extends Phaser.Scene {
       t('canvasWaveLabel', { wave: snapshot.battle?.waveId ?? snapshot.practiceWaveId ?? snapshot.activeProfile?.currentWave ?? 1 }),
     );
 
+    const waveId = snapshot.practiceWaveId ?? snapshot.activeProfile?.currentWave;
+    const challenge = waveId === undefined ? undefined : multiverseChallenge(waveId);
+    this.worldLinks?.clear();
+    if (challenge) {
+      challengeMarks(challenge).forEach(({ cells }, index) => {
+        const color = index === 0 ? 0xff9757 : 0xba91ff;
+        for (const { col, row } of cells) {
+          this.drawCellFill(col, row, color, 0.18);
+          this.drawCellOutline(col, row, color, 0.95, 3);
+        }
+      });
+      for (const [index, boss] of challenge.bosses?.entries() ?? []) {
+        const color = challenge.ambush?.boss === index ? 0xba91ff
+          : boss.rules?.includes('machines') ? 0x80eaff
+          : boss.rules?.includes('growth') ? 0x8bffa8
+          : boss.rules?.includes('ice') ? 0x99deff : undefined;
+        if (color) this.drawCellOutline(boss.cell.col, boss.cell.row, color, 0.92, 3);
+      }
+      this.worldLinks?.lineStyle(2, 0xd8aaff, 0.8);
+      for (const [first, second] of challenge.pairs ?? []) {
+        const a = challenge.bosses?.[first]?.cell;
+        const b = challenge.bosses?.[second]?.cell;
+        if (!a || !b) continue;
+        const start = gridToPixel(a.col + 0.5, a.row + 0.2);
+        const end = gridToPixel(b.col + 0.5, b.row + 0.2);
+        this.worldLinks?.lineBetween(start.px, start.py, end.px, end.py);
+      }
+    }
+
     const selected = view.characters.find((character) => character.id === view.selectedId);
     if (selected) {
       this.drawCellOutline(selected.col, selected.row, 0xffd447, 0.95, 3);
@@ -885,7 +915,7 @@ export class BattleScene extends Phaser.Scene {
     if (links && frame.current.multiverse) {
       links.lineStyle(2, 0xd8aaff, 0.43);
       for (const unit of frame.current.units) {
-        if (!unit.alive || !unit.linkedBossId || unit.id >= unit.linkedBossId) continue;
+        if (!unit.alive || !unit.linkedBossId || unit.linksActive === false || unit.id >= unit.linkedBossId) continue;
         const partner = this.unitViews.get(unit.linkedBossId);
         const first = this.unitViews.get(unit.id);
         if (!first?.alive || !partner?.alive) continue;
@@ -1421,6 +1451,17 @@ export class BattleScene extends Phaser.Scene {
             this.spawnRing(px, py, color, CELL / 2, 240);
           }
         });
+        break;
+      }
+      case 'world-response': {
+        const at = gridToPixel(event.at.x, event.at.y);
+        const labels = {
+          'regeneration-stopped': 'Regeneráció megállt',
+          'shield-opened': 'Pajzs leállt',
+          'ambush-stopped': 'Árnyugrás megállt',
+          'ambush-strike': 'Árnyroham',
+        };
+        this.spawnFloatingText(at.px, at.py - 44, labels[event.kind], '#a6eaff', 14);
         break;
       }
       case 'world-blink': {

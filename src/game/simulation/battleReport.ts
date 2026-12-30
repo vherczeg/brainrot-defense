@@ -8,6 +8,13 @@ export interface BattleReport {
   readonly remainingHpPercent: number;
   readonly elapsedSec: number;
   readonly timedOut: boolean;
+  readonly challenge?: {
+    readonly regenerationStopped: number;
+    readonly shieldOpened: number;
+    readonly shieldHits: number;
+    readonly ambushStopped: number;
+    readonly hazardDamage: number;
+  };
   readonly topBoss?: { typeId: EnemyTypeId; amount: number };
   readonly firstLoss?: { typeId: CharacterTypeId; seconds: number };
 }
@@ -17,16 +24,28 @@ export class BattleRecorder {
   private enemyHealing = 0;
   private bossDamage = new Map<string, number>();
   private firstLoss: BattleReport['firstLoss'];
+  private regenerationStopped = 0;
+  private shieldOpened = 0;
+  private shieldHits = 0;
+  private ambushStopped = 0;
+  private hazardDamage = 0;
 
   record(state: BattleState, events: readonly BattleEvent[]): void {
     if (events.length === 0) return;
     const units = new Map(state.units.map((unit) => [unit.id, unit]));
     for (const event of events) {
       switch (event.type) {
+        case 'world-response':
+          if (event.kind === 'regeneration-stopped') this.regenerationStopped++;
+          if (event.kind === 'shield-opened') this.shieldOpened++;
+          if (event.kind === 'ambush-stopped') this.ambushStopped++;
+          break;
         case 'damage': {
           const attacker = event.attackerId && units.get(event.attackerId);
           const target = units.get(event.unitId);
           const amount = event.effectiveAmount ?? event.amount;
+          if (event.source === 'hazard' && target?.team === 'ally') this.hazardDamage += amount;
+          if (event.machineShield && attacker && target && attacker.team !== target.team) this.shieldHits++;
           if (!attacker || !target || attacker.team === target.team || amount <= 0) break;
           if (target.team === 'enemy') this.damageDealt += amount;
           else if (attacker.isBoss) {
@@ -67,6 +86,13 @@ export class BattleRecorder {
         state.status === 'defeat' &&
         state.elapsedSec + 1e-9 >= limit &&
         state.units.some(({ team, alive }) => team === 'ally' && alive),
+      ...(state.multiverse?.challenge ? { challenge: {
+        regenerationStopped: this.regenerationStopped,
+        shieldOpened: this.shieldOpened,
+        shieldHits: this.shieldHits,
+        ambushStopped: this.ambushStopped,
+        hazardDamage: this.hazardDamage,
+      } } : {}),
       ...(boss && highest
         ? { topBoss: { typeId: boss.typeId as EnemyTypeId, amount: highest[1] } }
         : {}),

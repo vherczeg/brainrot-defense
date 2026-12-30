@@ -137,7 +137,10 @@ export function ResultOverlay({
             <Icon name="trophy" size={17} /> {t('resultFirstBossVictory')}
           </p>
         ) : null}
-        {!victory && result.battleReport ? <DefeatAnalysis report={result.battleReport} /> : null}
+        {!victory && result.battleReport ? <DefeatAnalysis report={result.battleReport} challenge={wave?.multiverse?.challenge} /> : null}
+        {victory && (result.battleReport?.challenge?.regenerationStopped ?? 0) > 0 ? (
+          <p className="result-hint">Megszakított bossregeneráció · {result.battleReport?.challenge?.regenerationStopped} alkalom</p>
+        ) : null}
         {!victory ? (
           <div className="result-defeat-advice">
             <p>{t('resultEnemiesRemaining', { enemies: result.enemiesAlive })}</p>
