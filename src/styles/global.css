@@ -1270,8 +1270,8 @@ ol {
 }
 
 .lucky-star-gem {
-  width: 76%;
-  height: 76%;
+  position: absolute;
+  inset: 12%;
   filter: drop-shadow(0 0 7px #ffc82b) drop-shadow(0 3px 4px #73370d);
   animation: star-hover var(--star-pulse) ease-in-out infinite alternate;
 }
@@ -1282,6 +1282,12 @@ ol {
   height: 100%;
   background: conic-gradient(from 13deg at 50% 50%, #fff8cc, #ffa51a, #ffe08a, #a95212, #ffae21, #ffdf71, #fff8cc);
   clip-path: polygon(50% 0%, 62% 34%, 100% 37%, 71% 60%, 81% 98%, 50% 76%, 19% 98%, 29% 60%, 0% 37%, 38% 34%);
+}
+
+.lucky-star-glints {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .lucky-star-glints i {

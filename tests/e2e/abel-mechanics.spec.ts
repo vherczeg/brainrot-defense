@@ -100,6 +100,8 @@ test('drags a warrior to Ábel’s star on a full board and cannot spend the sta
   const star = page.getByTestId('lucky-star-target');
   await page.locator('.lucky-star-anchor').scrollIntoViewIfNeeded();
   await expect(star).toHaveAttribute('data-first', 'true');
+  const gemstone = (await star.locator('.lucky-star-gem').boundingBox())!;
+  expect(Math.abs(gemstone.width - gemstone.height)).toBeLessThan(2);
   await dragToStar(page, 3, 1, mobile); // Campaign rank 10 is already maxed.
   await expect(star).toBeVisible();
   await expect(page.getByTestId('inspector-rank')).toHaveText('10 / 10');

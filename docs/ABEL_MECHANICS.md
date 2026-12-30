@@ -24,6 +24,23 @@ A fejlesztés a [#11-es Multiverzum PR](https://github.com/vherczeg/brainrot-def
 - [x] Valódi egér, érintés és billentyűzet asztali és mobil böngészőben.
 - [ ] Kampány és Multiverzum szimulációja és a teljes GitHub Actions-futás.
 
-A célzott asztali és mobil böngészőteszt parancsa: `npx playwright test tests/e2e/abel-mechanics.spec.ts`.
-A megismételhető gazdasági és csataszimuláció parancsa: `npx vite-node scripts/balanceAbel.ts`.
+A célzott böngészőtesztek az `npx playwright test tests/e2e/abel-mechanics.spec.ts`
+paranccsal futtathatók. A gazdasági és csataszimulációt az
+`npx vite-node scripts/balanceAbel.ts` ismétli meg.
+
+## Az első mérés eredménye
+
+12 kampányfuttatás, egy 500 hullámos referenciafutás, 240 felkészítő csata és
+2592 célzott Multiverzum-csata összesen 4647 szimulált csatát adott. A kampányban
+profilonként négy csillagot használt a modell. A két Végtelen párban 67 helyett
+26 vereség történt. Az egyik csillag nélküli futás a 91. hullámig jutott, míg
+ugyanez a profil négy csillaggal befejezte a 100. hullámot.
+
+A 18 tagú, azonos rangú sereg a benchmarkban kézi építéssel 674 000 érmébe,
+a rangválasztót használva 870 100 érmébe került. Az utóbbi esetben a mért
+vásárlások száma 3583-ról 1548-ra, az egyesítéseké 3568-ról 1533-ra csökkent.
+A csapatok harci eredménye közel azonos volt. A legendás változat a Végtelen
+999. hullámon átlagosan 61,4 másodperc alatt győzött a kézzel épített csapat
+70,1 másodpercével szemben. Mindkét összeállítás 32/32-szer nyert ebben a
+próbában. Ezek előrehaladott, felkészített seregek mérései.
 
