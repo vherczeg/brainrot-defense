@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openAccessiblePlacement } from './helpers';
+import { MULTIVERSE_WORLDS } from '../../src/game/domain/multiverseWorlds';
+import { getWaveForProfile } from '../../src/game/domain/waves';
 
 function envelope(profile: Record<string, unknown>) {
   return {
@@ -33,8 +36,12 @@ function armyProfile(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function importProfile(page: Page, profile: Record<string, unknown>): Promise<void> {
-  await page.setViewportSize({ width: 1440, height: 1000 });
+async function importProfile(
+  page: Page,
+  profile: Record<string, unknown>,
+  desktopViewport = true,
+): Promise<void> {
+  if (desktopViewport) await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
   await expect(page.getByTestId('menu-continue')).toBeVisible();
   await page.getByTestId('menu-continue').click();
@@ -53,6 +60,116 @@ async function importProfile(page: Page, profile: Record<string, unknown>): Prom
   await expect(page.getByTestId('battle-button')).toBeVisible();
 }
 
+test('shows the Jungle finale and enters live combat on both screen sizes', async ({ page }, testInfo) => {
+  await importProfile(
+    page,
+    armyProfile({
+      currentWave: 200,
+      unlockedWave: 200,
+      completedWaves: Array.from({ length: 199 }, (_, index) => index + 1),
+    }),
+    testInfo.project.name === 'chromium',
+  );
+
+  await expect(page.getByRole('heading', { name: /A Méregszív ostroma/, level: 1 })).toBeVisible();
+  await expect(page.getByText(/Világfinálé · A Dzsungel Méregszíve/)).toBeVisible();
+  await expect(page.getByTestId('challenge-preview')).toContainText('A Méregszív két szárnya');
+  await page.getByTestId('battle-button').click();
+  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.getByText(/csata folyamatban van/i)).toBeVisible();
+});
+
+for (const world of MULTIVERSE_WORLDS) {
+  test(`plays ${world.nameHu} with the world rules and selected tactic`, async ({ page }, testInfo) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const wave = world.start;
+    await importProfile(page, armyProfile({
+      currentWave: wave, unlockedWave: wave,
+      completedWaves: Array.from({ length: wave - 1 }, (_, index) => index + 1),
+      settings: { soundEnabled: false, reducedMotion: true, battleSpeed: 3, difficulty: 'normal' },
+    }), testInfo.project.name === 'chromium');
+
+    await expect(page.locator(`[data-world="${world.id}"] canvas`)).toBeVisible();
+    await expect(page.getByTestId('tactic-balanced')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('tactic-defensive').click();
+    await expect(page.getByTestId('tactic-defensive')).toHaveAttribute('aria-pressed', 'true');
+    if (wave === 101) {
+      // Verify persistence before starting combat. A fast victory can close the live HUD.
+      await expect(page.getByTestId('save-status')).toHaveClass(/save-status--saved/);
+      await page.reload();
+      await page.getByTestId('menu-continue').click();
+      await expect(page.getByTestId('tactic-defensive')).toHaveAttribute('aria-pressed', 'true');
+    }
+
+    await page.getByTestId('battle-button').click();
+    await expect(page.getByTestId('battle-time')).toHaveText(/^Idő (?:[89]|\d{2,}),\d s$/, { timeout: 15_000 });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('announces the same special event and deadline after reload', async ({ page }, testInfo) => {
+  const wave = Array.from({ length: 100 }, (_, index) => getWaveForProfile('campaign100-e2e', 101 + index))
+    .find((entry) => entry?.multiverse?.event === 'sprint')!;
+  await importProfile(page, armyProfile({
+    currentWave: wave.id, unlockedWave: wave.id,
+    completedWaves: Array.from({ length: wave.id - 1 }, (_, index) => index + 1),
+  }), testInfo.project.name === 'chromium');
+  const event = page.getByTestId('multiverse-event');
+  await expect(event).toContainText('Verseny az idővel');
+  await expect(event).toContainText('100 másodpercen belül');
+  const preview = await event.textContent();
+  await page.reload();
+  await page.getByTestId('menu-continue').click();
+  await expect(event).toHaveText(preview!);
+  await page.getByTestId('battle-button').click();
+  await expect(page.getByText(/^Hátravan [0-9]+ s$/)).toBeVisible();
+});
+
+test('saves a Jungle trophy and exposes it in the main menu', async ({ page }, testInfo) => {
+  await importProfile(page, armyProfile({
+    currentWave: 200, unlockedWave: 200,
+    completedWaves: Array.from({ length: 199 }, (_, index) => index + 1),
+    upgrades: { 'army-attack': 25, 'army-hp': 25 },
+    settings: { soundEnabled: false, reducedMotion: true, battleSpeed: 3, difficulty: 'normal' },
+  }), testInfo.project.name === 'chromium');
+  await page.getByTestId('battle-button').click();
+  const result = page.getByTestId('result-overlay');
+  await expect(result.getByTestId('world-trophy')).toContainText('A Dzsungel Méregszíve', { timeout: 35_000 });
+  await expect(result.locator('[data-victory-tier]')).toHaveAttribute('data-victory-tier', 'finale');
+  await expect(result.locator('[data-victory-tier]')).toHaveAttribute('data-celebrating', 'false');
+  if (testInfo.project.name === 'mobile-chromium') {
+    const banner = result.getByTestId('victory-banner');
+    await expect(banner).toHaveCSS('flex-direction', 'column');
+    const portraits = (await banner.locator('.victory-banner__portraits').boundingBox())!;
+    const names = (await banner.locator('.victory-banner__name').boundingBox())!;
+    expect(portraits.y + portraits.height).toBeLessThan(names.y);
+  }
+  await result.getByTestId('result-menu').click();
+  await page.reload();
+  await page.getByTestId('menu-trophies').click();
+  const room = page.getByTestId('trophy-room');
+  await expect(room.locator('[data-earned="true"]')).toContainText('A Dzsungel Méregszíve');
+  await expect(room.getByText('200. hullám', { exact: true })).toBeVisible();
+  await expect(room.getByRole('heading', { name: /Legyőzött Multiverzum-bossok · [1-9]/ })).toBeVisible();
+});
+
+test('explains a real Multiverse defeat and keeps the defeat reward', async ({ page }, testInfo) => {
+  await importProfile(page, armyProfile({
+    currentWave: 301, unlockedWave: 301,
+    completedWaves: Array.from({ length: 300 }, (_, index) => index + 1),
+    upgrades: {},
+    nextCharacterId: 2,
+    characters: [{ id: 'unit-1', typeId: 'laser-crocodile', mergeRank: 1, totalXp: 0, col: 2, row: 3 }],
+    settings: { soundEnabled: false, reducedMotion: true, battleSpeed: 3, difficulty: 'normal' },
+  }), testInfo.project.name === 'chromium');
+  await page.getByTestId('battle-button').click();
+  const result = page.getByTestId('result-overlay');
+  await expect(result.getByTestId('defeat-analysis')).toContainText('Első elesett védő');
+  await expect(result.getByTestId('defeat-analysis')).toContainText('Lézer Krokodil');
+  await expect(result.getByTestId('result-defeat-gold')).toBeVisible();
+});
+
 test('shows all four difficulty options in the selector', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'Desktop UI verification');
   await importProfile(page, armyProfile({ currentWave: 1, unlockedWave: 1, completedWaves: [] }));
@@ -67,21 +184,39 @@ test('shows all four difficulty options in the selector', async ({ page }, testI
 });
 
 test('offers the army upgrade shop and purchases a level', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'chromium', 'Desktop upgrade shop verification');
   await importProfile(
     page,
     armyProfile({
       currentWave: 30,
       unlockedWave: 30,
       completedWaves: Array.from({ length: 29 }, (_, index) => index + 1),
+      upgrades: { 'army-attack': 21, 'army-hp': 21 },
+      characters: [{ id: 'unit-1', typeId: 'frost-owl', mergeRank: 10, totalXp: 245025, col: 5, row: 3 }],
     }),
+    testInfo.project.name === 'chromium',
   );
 
-  await expect(page.getByTestId('upgrade-army-attack')).toBeVisible();
-  await expect(page.getByTestId('upgrade-army-hp')).toBeVisible();
+  const attackUpgrade = page.getByTestId('upgrade-army-attack');
+  const hpUpgrade = page.getByTestId('upgrade-army-hp');
+  await expect(attackUpgrade).toContainText('Támadás +105% az alapértékhez');
+  await expect(hpUpgrade).toContainText('Életerő +105% az alapértékhez');
+  await expect(attackUpgrade).toContainText('22. szint · +110% összesen');
+  await openAccessiblePlacement(page);
+  await page.getByTestId('accessible-unit-unit-1').click();
+  const attack = page.getByTestId('inspector-attack');
+  const hp = page.getByTestId('inspector-hp');
+  await expect(attack).toContainText('3372');
+  await expect(attack).toContainText('Alap 1645');
+  await expect(attack).toContainText('+1727 a seregfejlesztésből');
+  await expect(hp).toContainText(/42\s999/);
+  await expect(hp).toContainText(/Alap 20\s975/);
+  await expect(hp).toContainText(/\+22\s024 a seregfejlesztésből/);
 
   await page.getByTestId('upgrade-buy-army-attack').click();
-  await expect(page.getByTestId('upgrade-army-attack')).toContainText('13. szint');
+  await expect(attackUpgrade).toContainText('Támadás +110% az alapértékhez');
+  await expect(attackUpgrade).toContainText('23. szint · +115% összesen');
+  await expect(attack).toContainText('3455');
+  await expect(hp).toContainText(/42\s999/);
 });
 
 test('shows the chapter and modifier on the wave preview', async ({ page }, testInfo) => {
@@ -217,7 +352,137 @@ test('defeats the wave 100 Mega Chaos King at a saved 3× speed and finishes the
   await expect(page.getByTestId('result-title')).toContainText('MINDEN HULLÁMOT TELJESÍTETTÉL');
   await expect(page.getByTestId('result-overlay')).toContainText('+5000');
   const overlay = page.getByTestId('result-overlay');
-  await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute('data-victory-tier', 'finale');
+  await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute(
+    'data-victory-tier',
+    'finale',
+  );
   await expect(overlay.getByTestId('victory-banner')).toContainText('Mega Káosz Király');
   await expect(overlay.locator('[data-victory-tier]')).toHaveAttribute('data-celebrating', 'false');
+  await expect(overlay).toContainText('Szuper Boss Multiverzumba');
+  const practice = overlay.getByTestId('result-next');
+  const multiverse = overlay.getByTestId('result-enter-multiverse');
+  const menu = overlay.getByTestId('result-menu');
+  await expect(practice).toHaveText('100. hullám gyakorlása');
+  await expect(multiverse).toBeFocused();
+  const desktopPractice = (await practice.boundingBox())!;
+  const desktopMultiverse = (await multiverse.boundingBox())!;
+  expect(desktopPractice.y).toBeCloseTo(desktopMultiverse.y, 0);
+  expect(desktopPractice.x + desktopPractice.width).toBeLessThan(desktopMultiverse.x);
+  expect((await menu.boundingBox())!.y).toBeGreaterThan(desktopMultiverse.y);
+
+  await page.setViewportSize({ width: 393, height: 851 });
+  const mobilePractice = (await practice.boundingBox())!;
+  const mobileMultiverse = (await multiverse.boundingBox())!;
+  expect(mobilePractice.x).toBeCloseTo(mobileMultiverse.x, 0);
+  expect(mobilePractice.y + mobilePractice.height).toBeLessThan(mobileMultiverse.y);
+  expect((await menu.boundingBox())!.y).toBeGreaterThan(mobileMultiverse.y);
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await multiverse.click();
+  await expect(page.locator('.game-topbar h1')).toContainText('101. hullám');
+  await expect(page.locator('.wave-preview')).toContainText('2 főellenfél és 6 kísérő');
+  await expect(page.getByTestId('multiverse-boss-challenge')).toHaveCount(0);
+  await expect(page.getByTestId('save-status')).toContainText('Elmentve');
+  await page.reload();
+  await page.getByTestId('menu-continue').click();
+  await expect(page.locator('.game-topbar h1')).toContainText('101. hullám');
+  await page.getByTestId('battle-button').click();
+  await expect(page.getByTestId('result-title')).toContainText('101. hullám teljesítve', {
+    timeout: 90000,
+  });
+  await page.getByTestId('result-next').click();
+  await expect(page.locator('.game-topbar h1')).toContainText('102. hullám');
+});
+
+test('previews nine boss pairs and announces all 18 bosses in the finale', async ({ page }) => {
+  await importProfile(page, armyProfile({
+    currentWave: 999,
+    unlockedWave: 999,
+    completedWaves: Array.from({ length: 998 }, (_, index) => index + 1),
+  }), false);
+
+  const preview = page.locator('.wave-preview');
+  await expect(preview.locator('.boss-chip')).toHaveText('18 főbossz');
+  await expect(preview).toContainText('mind a 18 ellenséges mezőt');
+  await expect(preview.getByTestId('multiverse-boss-challenge')).toContainText(
+    '+10 százalékpont páncél és +15% támadás a bossoknak',
+  );
+  await expect(preview.getByTestId('boss-armor-bonus').first()).toHaveText('Páncél +30 százalékpont');
+  const stacks = preview.locator('.enemy-stack');
+  await expect(stacks).toHaveCount(9);
+  await expect(stacks.filter({ hasText: '×2' })).toHaveCount(9);
+  await page.getByTestId('battle-button').click();
+  await expect(page.getByTestId('boss-entrance')).toContainText('18 főbossz érkezik!');
+});
+
+test('shows both lava strikes before battle and removes the preparation markers when fighting', async ({ page }) => {
+  await importProfile(page, armyProfile({
+    currentWave: 400,
+    unlockedWave: 400,
+    completedWaves: Array.from({ length: 399 }, (_, index) => index + 1),
+  }), false);
+  const warning = page.getByTestId('challenge-preview');
+  await expect(warning).toContainText('8. mp · C3, D3, C4, D4, C5');
+  await expect(warning).toContainText('14. mp · A3, B3, A4, B4, A5');
+  await page.getByTestId('battle-button').click();
+  await expect(warning).toHaveCount(0);
+  await expect(page.getByTestId('battle-time')).toBeVisible();
+});
+
+test('can practice a completed campaign or Multiverse wave and return to the saved frontier', async ({
+  page,
+}, testInfo) => {
+  const mobile = testInfo.project.name === 'mobile-chromium';
+  await page.setViewportSize(mobile ? { width: 320, height: 680 } : { width: 1024, height: 720 });
+  await importProfile(
+    page,
+    armyProfile({
+      currentWave: 180,
+      unlockedWave: 180,
+      completedWaves: Array.from({ length: 179 }, (_, index) => index + 1),
+    }),
+    false,
+  );
+  await page.getByTestId('open-practice').click();
+  const picker = page.getByTestId('practice-picker');
+  await expect(picker.getByTestId('practice-wave-179')).toHaveAttribute('aria-pressed', 'true');
+  await expect(picker.getByTestId('practice-wave-180')).toHaveCount(0);
+  await picker.getByLabel('Hullámszám').fill('180');
+  await picker.getByRole('button', { name: 'Ugrás', exact: true }).click();
+  await expect(picker.getByRole('alert')).toContainText('179');
+  await picker.getByLabel('Hullámszám').fill('1');
+  await picker.getByRole('button', { name: 'Ugrás', exact: true }).click();
+  await expect(picker.getByTestId('practice-wave-1')).toHaveAttribute('aria-pressed', 'true');
+  await picker.getByTestId('practice-start').click();
+  await expect(page.locator('.game-topbar h1')).toContainText('1. hullám');
+  const battleButton = page.getByTestId('battle-button');
+  const expectBattleButtonInsidePanel = async () => {
+    const contained = await battleButton.evaluate((button) => {
+      const panel = button.closest('.battle-launch');
+      if (!panel) return false;
+      const buttonBounds = button.getBoundingClientRect();
+      const panelBounds = panel.getBoundingClientRect();
+      return buttonBounds.left >= panelBounds.left && buttonBounds.right <= panelBounds.right;
+    });
+    expect(contained).toBe(true);
+  };
+  await expectBattleButtonInsidePanel();
+  await battleButton.click();
+  await expect(page.getByTestId('result-title')).toContainText('1. hullám teljesítve', {
+    timeout: 60000,
+  });
+  await page.getByTestId('result-back-to-campaign').click();
+  await expect(page.locator('.game-topbar h1')).toContainText('180. hullám');
+  await page.getByTestId('open-practice').click();
+  await picker.getByLabel('Hullámszám').fill('101');
+  await picker.getByRole('button', { name: 'Ugrás', exact: true }).click();
+  await picker.getByTestId('practice-start').click();
+  await expect(page.locator('.wave-preview')).toContainText('2 főellenfél és 6 kísérő');
+  await page.setViewportSize(mobile ? { width: 393, height: 851 } : { width: 1120, height: 720 });
+  await expectBattleButtonInsidePanel();
+  await battleButton.click();
+  await expect(page.getByTestId('battle-hud')).toBeVisible();
+  await page.reload();
+  await page.getByTestId('menu-continue').click();
+  await expect(page.locator('.game-topbar h1')).toContainText('180. hullám');
 });

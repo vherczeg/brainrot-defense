@@ -4,6 +4,7 @@ export type SoundName =
   | 'click'
   | 'buy'
   | 'merge'
+  | 'lucky-star'
   | 'error'
   | 'laser'
   | 'lightning'
@@ -34,6 +35,12 @@ const TONES: Readonly<Record<SoundName, readonly Tone[]>> = {
   merge: [
     { frequency: 440, duration: 0.09, type: 'sine', volume: 0.08, slideTo: 880 },
     { frequency: 990, duration: 0.14, type: 'triangle', volume: 0.05, delay: 0.06 },
+  ],
+  'lucky-star': [
+    { frequency: 741, duration: 0.18, type: 'sine', volume: 0.052 },
+    { frequency: 1110, duration: 0.25, type: 'sine', volume: 0.044, delay: 0.06 },
+    { frequency: 1673, duration: 0.35, type: 'triangle', volume: 0.03, delay: 0.13 },
+    { frequency: 2310, duration: 0.21, type: 'sine', volume: 0.023, delay: 0.18 },
   ],
   error: [{ frequency: 220, duration: 0.12, type: 'sawtooth', volume: 0.05, slideTo: 160 }],
   laser: [

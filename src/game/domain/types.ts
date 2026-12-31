@@ -1,12 +1,20 @@
+import type { LegendaryProgress } from './legendaryProgress';
+import type { CommanderTactic } from './commanderTactics';
+import type { MultiverseRecords } from './multiverseRecords';
+import type { MultiverseEncounter } from './multiverseWorlds';
+
 export const BOARD_COLS = 6;
 export const BOARD_ROWS = 6;
 export const ALLY_ROW_START = 3;
 export const MAX_EXPANSION_CELLS = 6;
-export const MAX_MERGE_RANK = 10;
+export const CAMPAIGN_MAX_MERGE_RANK = 10;
+export const MAX_MERGE_RANK = 12;
 export const MAX_CHARACTER_LEVEL = 100;
 export const MAX_CHARACTER_XP = 245025;
 export const STARTING_COINS = 350;
 export const TOTAL_WAVES = 100;
+export const FIRST_MULTIVERSE_WAVE = TOTAL_WAVES + 1;
+export const LAST_MULTIVERSE_WAVE = 999;
 export const PREVIOUS_TOTAL_WAVES = 20;
 export const FIRST_CAMPAIGN_TOTAL_WAVES = 10;
 export const MAX_ARMY_SIZE = BOARD_COLS * (BOARD_ROWS - ALLY_ROW_START);
@@ -83,6 +91,7 @@ export interface GridPosition {
 
 export interface GameSettings {
   readonly soundEnabled: boolean;
+  readonly commanderTactic?: CommanderTactic;
   readonly soundVolume?: number;
   readonly reducedMotion: boolean;
   readonly battleSpeed: BattleSpeed;
@@ -99,6 +108,8 @@ export interface CharacterInstance {
 }
 
 export interface PlayerProfile {
+  readonly multiverseRecords?: MultiverseRecords;
+  readonly legendaryProgress?: LegendaryProgress;
   readonly profileId: string;
   readonly name: string;
   readonly coins: number;
@@ -182,12 +193,17 @@ export interface EarthquakeAbility {
   readonly freezeSec: number;
 }
 
-export interface HealAbility {
+export type HealAbility = {
   readonly intervalSec: number;
   readonly cooldownSec: number;
-  readonly attackFactor: number;
   readonly range: number;
-}
+} & (
+  | { readonly attackFactor: number; readonly targetMaxHpPermilleRange?: never }
+  | {
+      readonly attackFactor?: never;
+      readonly targetMaxHpPermilleRange: { readonly min: number; readonly max: number };
+    }
+);
 
 export interface ThornsAbility {
   readonly factor: number;
@@ -278,6 +294,7 @@ export interface WaveEnemyConfig {
 }
 
 export interface WaveDefinition {
+  readonly multiverse?: MultiverseEncounter;
   readonly id: number;
   readonly nameHu: string;
   readonly descriptionHu: string;
@@ -297,6 +314,8 @@ export type CommandErrorCode =
   | 'type-mismatch'
   | 'rank-mismatch'
   | 'max-rank'
+  | 'rank-unavailable'
+  | 'star-unavailable'
   | 'insufficient-coins'
   | 'coin-overflow'
   | 'board-full'

@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { encounterBosses } from '../game/domain/bossEncounter';
+import { encounterBossCount, encounterBosses } from '../game/domain/bossEncounter';
 import type { WaveDefinition } from '../game/domain/types';
 import { t } from '../localization';
 import { CreatureAvatar } from './CreatureAvatar';
@@ -19,6 +19,7 @@ export function BossEntrance({
 
   const bosses = encounterBosses(wave);
   const first = bosses[0];
+  const bossCount = encounterBossCount(wave);
   if (!visible || battleEnded || !first) return null;
 
   return (
@@ -33,12 +34,12 @@ export function BossEntrance({
       }
     >
       <div className="boss-entrance__portraits" aria-hidden="true">
-        {bosses.map(({ id }) => (
+        {bosses.slice(0, 3).map(({ id }) => (
           <CreatureAvatar key={id} kind={id} size={72} />
         ))}
       </div>
       <div>
-        <p>{t(wave.isBossWave ? 'bossEntering' : 'surpriseEntering')}</p>
+        <p>{bossCount > 1 ? t('multiverseBossEntrance', { count: bossCount }) : t(wave.isBossWave ? 'bossEntering' : 'surpriseEntering')}</p>
         <strong>{wave.nameHu}</strong>
       </div>
     </div>

@@ -6,7 +6,9 @@ import {
   sellRefund,
 } from '../game/domain/characters';
 import { xpProgress } from '../game/domain/progression';
-import { MAX_MERGE_RANK, type PlayerProfile } from '../game/domain/types';
+import type { PlayerProfile } from '../game/domain/types';
+import { maxRankForProfile } from '../game/domain/legendaryProgress';
+import { armyUpgradedStats } from '../game/domain/upgrades';
 import { formatNumber, t } from '../localization';
 import { CreatureAvatar } from './CreatureAvatar';
 import { Icon } from './Icon';
@@ -38,15 +40,17 @@ export function UnitInspector({ profile }: { profile: PlayerProfile }) {
 
   const definition = CHARACTER_DEFINITIONS[selected.typeId];
   const stats = characterStats(selected.typeId, selected.mergeRank, selected.totalXp);
+  const combatStats = armyUpgradedStats(stats, profile);
   const progression = xpProgress(selected.totalXp);
+  const maxRank = maxRankForProfile(profile);
   const partners = profile.characters.filter(
     (character) =>
       character.id !== selected.id &&
       character.typeId === selected.typeId &&
       character.mergeRank === selected.mergeRank &&
-      character.mergeRank < MAX_MERGE_RANK,
+      character.mergeRank < maxRank,
   );
-  const atMaxRank = isMaxMergeRank(selected.mergeRank);
+  const atMaxRank = isMaxMergeRank(selected.mergeRank, maxRank);
   const atMaxLevel = progression.level >= 100;
   const refund = sellRefund(selected.typeId, selected.mergeRank);
   const progressRatio =
@@ -63,7 +67,7 @@ export function UnitInspector({ profile }: { profile: PlayerProfile }) {
           <h2 className="panel-title">{definition.nameHu}</h2>
         </div>
         <div className="inspector-chips">
-          <span className={`rank-chip${atMaxRank ? ' rank-chip--max' : ''}`}>
+          <span className={`rank-chip${atMaxRank ? ' rank-chip--max' : ''}`} data-legendary-rank={selected.mergeRank >= 10 ? selected.mergeRank : undefined}>
             {atMaxRank ? t('rankMax') : t('rankWithNumber', { rank: selected.mergeRank })}
           </span>
           <span className={`level-chip${atMaxLevel ? ' level-chip--max' : ''}`}>
@@ -118,7 +122,7 @@ export function UnitInspector({ profile }: { profile: PlayerProfile }) {
         <div className="progression-row">
           <span>{t('mergeRankLabel')}</span>
           <strong data-testid="inspector-rank">
-            {selected.mergeRank} / {MAX_MERGE_RANK}
+            {selected.mergeRank} / {maxRank}
           </strong>
         </div>
         <div className="progression-row">
@@ -146,13 +150,29 @@ export function UnitInspector({ profile }: { profile: PlayerProfile }) {
           <dt>
             <Icon name="life-heart" size={14} className="heart-icon" /> {t('statHp')}
           </dt>
-          <dd>{formatNumber(stats.maxHp)}</dd>
+          <dd data-testid="inspector-hp">
+            {formatNumber(combatStats.maxHp)}
+            {combatStats.maxHp > stats.maxHp ? (
+              <span className="stat-grid__breakdown">
+                <span>{t('statBaseValue', { value: formatNumber(stats.maxHp) })}</span>
+                <span>{t('statArmyBonus', { value: formatNumber(combatStats.maxHp - stats.maxHp) })}</span>
+              </span>
+            ) : null}
+          </dd>
         </div>
         <div>
           <dt>
             <Icon name="bolt" size={15} /> {t('statAttack')}
           </dt>
-          <dd>{formatNumber(stats.attack)}</dd>
+          <dd data-testid="inspector-attack">
+            {formatNumber(combatStats.attack)}
+            {combatStats.attack > stats.attack ? (
+              <span className="stat-grid__breakdown">
+                <span>{t('statBaseValue', { value: formatNumber(stats.attack) })}</span>
+                <span>{t('statArmyBonus', { value: formatNumber(combatStats.attack - stats.attack) })}</span>
+              </span>
+            ) : null}
+          </dd>
         </div>
         <div>
           <dt>

@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { worldForWave } from '../domain/multiverseWorlds';
 import { resolvePublicAssetUrl } from './publicAssets';
 
 const ARENAS = {
@@ -21,7 +22,7 @@ export const DEFINITIVE_ARENA_ASSETS = ARENA_TEXTURES.map(arenaPath);
 export const DEFAULT_ARENA = ARENAS.forest[0];
 
 export function arenaForWave(wave: number) {
-  return CHAPTER_ARENAS[Math.floor((wave - 1) / 10)] ?? ARENAS.forest;
+  return worldForWave(wave)?.arena ?? CHAPTER_ARENAS[Math.floor((wave - 1) / 10)] ?? ARENAS.forest;
 }
 
 export function preloadDefinitiveArenas(scene: Phaser.Scene): void {

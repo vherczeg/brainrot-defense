@@ -9,6 +9,7 @@ import {
 } from './types';
 import { scaledWaveRewardCoins } from './modifiers';
 import { buildSurpriseBossWave } from './surpriseBosses';
+import { isMultiverseWave, multiverseWaveForProfile } from './multiverse';
 
 function enemy(typeId: EnemyTypeId, level: number, col: number, row: number): WaveEnemyConfig {
   return { typeId, level, col, row };
@@ -1411,10 +1412,12 @@ export const WAVE_DEFINITIONS: readonly WaveDefinition[] = [
 ];
 
 export function getWave(waveId: number): WaveDefinition | null {
+  if (isMultiverseWave(waveId)) return multiverseWaveForProfile('multiverse', waveId);
   return WAVE_DEFINITIONS.find((wave) => wave.id === waveId) ?? null;
 }
 
 export function getWaveForProfile(profileId: string, waveId: number): WaveDefinition | null {
+  if (isMultiverseWave(waveId)) return multiverseWaveForProfile(profileId, waveId);
   const wave = getWave(waveId);
   if (!wave) return null;
   return buildSurpriseBossWave(profileId, wave)?.wave ?? wave;
@@ -1423,11 +1426,13 @@ export function getWaveForProfile(profileId: string, waveId: number): WaveDefini
 export const WAVE_REPLAY_REWARD_PERCENT = 35;
 
 export function waveRewardCoins(wave: WaveDefinition): number {
-  return scaledWaveRewardCoins(wave.rewardCoins, wave.modifier);
+  const base = scaledWaveRewardCoins(wave.rewardCoins, wave.modifier);
+  return wave.multiverse?.event === 'gold' ? Math.floor(base * 1.5) : base;
 }
 
 export function waveReplayRewardCoins(wave: WaveDefinition): number {
-  return Math.floor((waveRewardCoins(wave) * WAVE_REPLAY_REWARD_PERCENT) / 100);
+  const base = scaledWaveRewardCoins(wave.rewardCoins, wave.modifier);
+  return Math.floor((base * WAVE_REPLAY_REWARD_PERCENT) / 100);
 }
 
 export function waveFirstCompletionBonus(wave: WaveDefinition): number {

@@ -1,10 +1,12 @@
 import {
   characterStats,
-  CHARACTER_DEFINITIONS,
   isCharacterTypeId,
+  directPurchaseCost,
+  maxPurchasableRank,
   sellRefund,
 } from '../domain/characters';
 import { defeatComfortCoins, isDifficulty } from '../domain/difficulty';
+import { maxRankForProfile, recordLegendaryRanks } from '../domain/legendaryProgress';
 import {
   EXPANSION_COLUMN_ORDER,
   expansionCellCount,
@@ -31,9 +33,9 @@ import {
   MAX_COINS,
   MAX_DEFEAT_AID_REWARDS,
   MAX_DEFEAT_XP_REWARDS,
-  MAX_MERGE_RANK,
   MAX_NEXT_CHARACTER_ID,
   MAX_UPGRADE_ENTRIES,
+  LAST_MULTIVERSE_WAVE,
   TOTAL_WAVES,
   fail,
   isBattleSpeed,
@@ -202,7 +204,7 @@ export function mergeCharacters(
   if (!source || !target) return fail('not-found');
   if (source.typeId !== target.typeId) return fail('type-mismatch');
   if (source.mergeRank !== target.mergeRank) return fail('rank-mismatch');
-  if (source.mergeRank >= MAX_MERGE_RANK) return fail('max-rank');
+  if (source.mergeRank >= maxRankForProfile(profile)) return fail('max-rank');
 
   const allocation = allocateCharacterId(profile);
   const merged: CharacterInstance = {
@@ -219,14 +221,14 @@ export function mergeCharacters(
     ),
     merged,
   ].sort((a, b) => a.id.localeCompare(b.id, 'en'));
-  const nextProfile = updated(
+  const nextProfile = recordLegendaryRanks(updated(
     {
       ...profile,
       characters,
       nextCharacterId: allocation.nextId,
     },
     now,
-  );
+  ));
   return ok({ profile: nextProfile, merged });
 }
 
@@ -252,10 +254,14 @@ export function purchaseCharacter(
   profile: PlayerProfile,
   typeId: CharacterTypeId,
   now = Date.now(),
+  mergeRank = 1,
 ): Result<PurchaseOutcome> {
   if (!isCharacterTypeId(typeId)) return fail('invalid-character');
-  const definition = CHARACTER_DEFINITIONS[typeId];
-  if (profile.coins < definition.cost) return fail('insufficient-coins');
+  if (!Number.isInteger(mergeRank) || mergeRank < 1 || mergeRank > maxPurchasableRank(profile, typeId)) {
+    return fail('rank-unavailable');
+  }
+  const cost = directPurchaseCost(typeId, mergeRank);
+  if (profile.coins < cost) return fail('insufficient-coins');
   const emptyCell = firstEmptyAlliedCell(profile.characters, profile.expansionCells);
   if (!emptyCell) return fail('board-full');
 
@@ -263,7 +269,7 @@ export function purchaseCharacter(
   const purchased: CharacterInstance = {
     id: allocation.id,
     typeId,
-    mergeRank: 1,
+    mergeRank,
     totalXp: 0,
     col: emptyCell.col,
     row: emptyCell.row,
@@ -271,13 +277,13 @@ export function purchaseCharacter(
   const nextProfile = updated(
     {
       ...profile,
-      coins: profile.coins - definition.cost,
+      coins: profile.coins - cost,
       characters: [...profile.characters, purchased].sort((a, b) => a.id.localeCompare(b.id, 'en')),
       nextCharacterId: allocation.nextId,
     },
     now,
   );
-  return ok({ profile: nextProfile, purchased });
+  return ok({ profile: recordLegendaryRanks(nextProfile), purchased });
 }
 
 export function purchaseExpansion(
@@ -312,7 +318,7 @@ export function sellCharacter(
   return ok({
     profile: updated(
       {
-        ...profile,
+        ...recordLegendaryRanks(profile),
         coins: profile.coins + refund,
         characters,
       },
@@ -337,7 +343,7 @@ export function claimWaveReward(
   const completedWaves = firstCompletion
     ? [...profile.completedWaves, waveId].sort((a, b) => a - b)
     : profile.completedWaves;
-  const nextWave = Math.min(waveId + 1, TOTAL_WAVES);
+  const nextWave = Math.min(waveId + 1, waveId <= TOTAL_WAVES ? TOTAL_WAVES : LAST_MULTIVERSE_WAVE);
   const nextProfile = updated(
     {
       ...profile,
@@ -402,7 +408,7 @@ export function resolveDefeatRewards(
   });
 
   const defeatXpCounts = Array.from(
-    { length: Math.max(TOTAL_WAVES, profile.defeatXpCounts.length) },
+    { length: Math.max(TOTAL_WAVES, waveId, profile.defeatXpCounts.length) },
     (_, index) => profile.defeatXpCounts[index] ?? 0,
   );
   if (eligible) defeatXpCounts[counterIndex] = countBefore + 1;
@@ -411,8 +417,9 @@ export function resolveDefeatRewards(
     defeatAidTier === null
       ? {}
       : {
-          defeatAidCounts: Array.from({ length: TOTAL_WAVES }, (_, index) =>
-            index === counterIndex ? defeatAidTier : (profile.defeatAidCounts?.[index] ?? 0),
+          defeatAidCounts: Array.from(
+            { length: Math.max(TOTAL_WAVES, waveId, profile.defeatAidCounts?.length ?? 0) },
+            (_, index) => index === counterIndex ? defeatAidTier : (profile.defeatAidCounts?.[index] ?? 0),
           ),
         };
 
@@ -488,7 +495,7 @@ export function resolveBattleRewards(
     const completedWaves = profile.completedWaves.includes(waveId)
       ? profile.completedWaves
       : [...profile.completedWaves, waveId].sort((a, b) => a - b);
-    const nextWave = Math.min(waveId + 1, TOTAL_WAVES);
+    const nextWave = Math.min(waveId + 1, waveId <= TOTAL_WAVES ? TOTAL_WAVES : LAST_MULTIVERSE_WAVE);
     return ok({
       profile: updated(
         {
@@ -569,6 +576,7 @@ export function updateSettings(
   const difficulty: Difficulty = isDifficulty(settings.difficulty)
     ? settings.difficulty
     : profile.settings.difficulty;
+  const commanderTactic = settings.commanderTactic ?? profile.settings.commanderTactic;
   const requestedVolume = settings.soundVolume;
   const soundVolume =
     requestedVolume !== undefined && Number.isFinite(requestedVolume)
@@ -583,6 +591,7 @@ export function updateSettings(
         reducedMotion: settings.reducedMotion ?? profile.settings.reducedMotion,
         battleSpeed,
         difficulty,
+        ...(commanderTactic ? { commanderTactic } : {}),
       },
     },
     now,

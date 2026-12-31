@@ -1,9 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useGameController } from '../app/ControllerContext';
 import type { AppSnapshot, SaveStatus } from '../app/controller';
 import { formatNumber, t } from '../localization';
 import { playableAlliedCellCount } from '../game/domain/grid';
 import { resolveWave } from '../game/domain/mirrorInvasion';
+import { isLuckyStarWave } from '../game/domain/luckyStar';
+import { challengeMarks } from '../game/domain/multiverseChallenges';
 import { AccessiblePlacement } from './AccessiblePlacement';
 import { BattleHud } from './BattleHud';
 import { BossEntrance } from './BossEntrance';
@@ -11,6 +13,7 @@ import { BattlePauseOverlay } from './BattlePauseOverlay';
 import { BattlefieldView } from './BattlefieldView';
 import { DifficultySelector } from './DifficultySelector';
 import { ImportConfirmModal } from './ImportConfirmModal';
+import { PracticePicker } from './PracticePicker';
 import { ResultOverlay } from './ResultOverlay';
 import { SaveManagerModal } from './SaveManagerModal';
 import { SellConfirmModal } from './SellConfirmModal';
@@ -20,6 +23,7 @@ import { SurrenderModal } from './SurrenderModal';
 import { TutorialModal } from './TutorialModal';
 import { UnitInspector } from './UnitInspector';
 import { WavePreview } from './WavePreview';
+import { TacticsSelector } from './TacticsSelector';
 import { Icon } from './Icon';
 
 function saveLabel(status: SaveStatus): { text: string; icon: 'save' | 'check' | 'warning' } {
@@ -42,12 +46,42 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
   const [arenaReady, setArenaReady] = useState(false);
   const handleArenaReady = useCallback(() => setArenaReady(true), []);
   const profile = snapshot.activeProfile;
+  const savedStar = profile?.legendaryProgress?.star;
+  const starDeadline = savedStar && savedStar.wave === profile?.currentWave && !savedStar.used
+    ? savedStar.expiresAt
+    : undefined;
+  const [starClock, setStarClock] = useState(Date.now);
+  useEffect(() => {
+    if (starDeadline === undefined || starDeadline <= starClock) return;
+    let timeout: number | undefined;
+    const checkDeadline = () => {
+      const remaining = starDeadline - Date.now();
+      if (remaining > 0) {
+        timeout = window.setTimeout(checkDeadline, remaining);
+      } else {
+        setStarClock(starDeadline);
+      }
+    };
+    checkDeadline();
+    return () => window.clearTimeout(timeout);
+  }, [starClock, starDeadline]);
   if (!profile) return null;
   const phase = snapshot.phase;
   const battle = snapshot.battle;
-  const displayedWave = phase === 'preparation' ? profile.currentWave : battle?.waveId ?? profile.currentWave;
+  const selectedWave = snapshot.practiceWaveId ?? profile.currentWave;
+  const displayedWave = phase === 'preparation' ? selectedWave : battle?.waveId ?? selectedWave;
   const wave = resolveWave(profile, displayedWave);
+  const challenge = wave?.multiverse?.challenge;
   const prep = controller.getPrepView();
+  const hasRankableUnit = profile.characters.some(({ mergeRank }) => mergeRank < prep.maxRank);
+  const starStillAvailable = savedStar?.wave !== profile.currentWave
+    ? hasRankableUnit
+    : starDeadline !== undefined && starDeadline > starClock;
+  const starLane = phase === 'preparation' && snapshot.practiceWaveId === null && starStillAvailable &&
+    !profile.completedWaves.includes(profile.currentWave) &&
+    isLuckyStarWave(profile.profileId, profile.currentWave);
+  const starOffer = arenaReady ? controller.getLuckyStarOffer() : undefined;
+  const canOfferStar = arenaReady && !snapshot.modal && hasRankableUnit;
   const save = saveLabel(snapshot.saveStatus);
 
   const openSettings = () => {
@@ -147,7 +181,7 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
           ) : (
             <div className="board-caption">
               <div>
-                <p className="panel-label">{t('prepTitle')}</p>
+                <p className="panel-label">{t(snapshot.practiceWaveId === null ? 'prepTitle' : 'practiceTitle')}</p>
                 <h2>{wave?.nameHu}</h2>
               </div>
               <p className="board-caption__hint">{t('prepHintDrag')}</p>
@@ -170,6 +204,18 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
                 </span>
               </div>
               <div className="battle-launch__actions">
+                {profile.completedWaves.length > 0 ? (
+                  <button type="button" className="button button--soft" data-testid="open-practice"
+                    onClick={() => controller.openModal('practice')}>
+                    {t('practiceTitle')}
+                  </button>
+                ) : null}
+                {snapshot.practiceWaveId !== null ? (
+                  <button type="button" className="button button--soft" data-testid="continue-campaign"
+                    onClick={() => controller.enterGame()}>
+                    {t('practiceContinue', { wave: profile.currentWave })}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="button button--soft undo-button"
@@ -196,21 +242,38 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
             </div>
           ) : null}
 
-          <div className="battlefield-frame panel">
+          {phase === 'preparation' && challenge ? (
+            <section className="world-warning" aria-label="A hullám különleges szabálya" data-testid="challenge-preview">
+              <p><strong>{challenge.titleHu}</strong> · {challenge.hintHu}</p>
+              {challengeMarks(challenge).map(({ atSec, cells }, index) => (
+                <p key={atSec}>
+                  <span className={index === 0 ? 'challenge-marker--first' : 'challenge-marker--second'}>{index === 0 ? '①' : '②'}</span>{' '}
+                  {atSec}. mp · {cells.map(({ col, row }) => `${'ABCDEF'[col]}${row + 1}`).join(', ')}
+                </p>
+              ))}
+            </section>
+          ) : null}
+
+          <div className="battlefield-frame panel" data-world={wave?.multiverse?.world.id}>
             <BattlefieldView
               controller={controller}
               ready={arenaReady}
               onReady={handleArenaReady}
+              starLane={starLane}
+              canOfferStar={canOfferStar}
+              starOffer={starOffer}
+              selectedId={snapshot.selectedCharacterId}
             />
-            {phase === 'battle' && wave ? (
+            {phase === 'battle' && wave && (!wave.multiverse || wave.multiverse.event || wave.multiverse.finale) ? (
               <BossEntrance key={wave.id} wave={wave} battleEnded={battle?.status !== 'running'} />
             ) : null}
           </div>
 
           {phase === 'preparation' ? (
             <>
+              {wave?.multiverse ? <TacticsSelector selected={profile.settings.commanderTactic ?? 'balanced'} /> : null}
               <DifficultySelector difficulty={profile.settings.difficulty} />
-              <AccessiblePlacement prep={prep} selectedId={snapshot.selectedCharacterId} />
+              <AccessiblePlacement prep={prep} selectedId={snapshot.selectedCharacterId} starOffer={starOffer} canOfferStar={starLane && canOfferStar} />
             </>
           ) : null}
 
@@ -232,8 +295,8 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
         <aside className="game-sidebar">
           {phase === 'preparation' ? (
             <>
-              <WavePreview profile={profile} />
-              <ShopPanel profile={profile} />
+              <WavePreview profile={profile} waveId={displayedWave} />
+              <ShopPanel profile={profile} waveId={displayedWave} />
               <UnitInspector profile={profile} />
               <div className="sidebar-tip panel">
                 <Icon name="tutorial" size={18} />
@@ -272,7 +335,8 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
                     </div>
                     <div>
                       <span>{t('battleTime')}</span>
-                      <strong>{formatNumber(battle.elapsedSec)}s</strong>
+                      <strong>{formatNumber(battle.elapsedSec)} s</strong>
+                      {battle.specialTimeLimit ? <small>Hátravan {Math.max(0, Math.ceil(battle.specialTimeLimit - battle.elapsedSec))} s</small> : null}
                     </div>
                   </div>
                 ) : null}
@@ -296,7 +360,7 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
                   </button>
                 </div>
               </section>
-              <WavePreview profile={profile} />
+              <WavePreview profile={profile} waveId={displayedWave} />
             </>
           )}
         </aside>
@@ -305,6 +369,9 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
       {snapshot.modal === 'tutorial' ? <TutorialModal /> : null}
       {snapshot.modal === 'settings' ? <SettingsModal snapshot={snapshot} /> : null}
       {snapshot.modal === 'save' ? <SaveManagerModal snapshot={snapshot} /> : null}
+      {snapshot.modal === 'practice' ? (
+        <PracticePicker profile={profile} selectedWave={snapshot.practiceWaveId} />
+      ) : null}
       {snapshot.modal === 'import-confirm' ? (
         <ImportConfirmModal fileName={snapshot.pendingImportName} />
       ) : null}
@@ -317,6 +384,7 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
       ) : null}
       {snapshot.modal === null && phase === 'result' && snapshot.result ? (
         <ResultOverlay
+          practice={snapshot.practiceWaveId !== null}
           result={snapshot.result}
           profileId={profile.profileId}
           reducedMotion={profile.settings.reducedMotion}

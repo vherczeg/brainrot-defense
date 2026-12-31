@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react';
 import { useGameController } from '../app/ControllerContext';
 import type { AppSnapshot } from '../app/controller';
-import { TOTAL_WAVES } from '../game/domain/types';
-import { getWave } from '../game/domain/waves';
+import { FIRST_MULTIVERSE_WAVE, LAST_MULTIVERSE_WAVE, TOTAL_WAVES } from '../game/domain/types';
+import { getWaveForProfile } from '../game/domain/waves';
 import { menuBackgroundUrl } from '../game/rendering/mainMenuBackgrounds';
 import { formatNumber, t } from '../localization';
 import { CreatureAvatar } from './CreatureAvatar';
@@ -18,7 +18,11 @@ export function MainMenu({ snapshot }: { snapshot: AppSnapshot }) {
   const profile = snapshot.activeProfile;
   const completed = profile?.completedWaves.length ?? 0;
   const allWaves = completed >= TOTAL_WAVES;
-  const currentWave = profile ? getWave(profile.currentWave) : null;
+  const currentWave = profile ? getWaveForProfile(profile.profileId, profile.currentWave) : null;
+  const inMultiverse = (profile?.currentWave ?? 0) >= FIRST_MULTIVERSE_WAVE;
+  const progressDone = inMultiverse ? completed - TOTAL_WAVES : completed;
+  const progressTotal = inMultiverse ? LAST_MULTIVERSE_WAVE - TOTAL_WAVES : TOTAL_WAVES;
+  const progressPercent = Math.round(progressDone / progressTotal * 100);
   const primaryLabel = profile
     ? completed > 0
       ? t('menuContinue')
@@ -94,11 +98,11 @@ export function MainMenu({ snapshot }: { snapshot: AppSnapshot }) {
           {profile ? (
             <div className="progress-block">
               <div className="progress-block__labels">
-                <span>{t('menuProgress', { done: completed, total: TOTAL_WAVES })}</span>
-                <span>{Math.round((completed / TOTAL_WAVES) * 100)}%</span>
+                <span>{t(inMultiverse ? 'multiverseProgress' : 'menuProgress', { done: progressDone, total: progressTotal })}</span>
+                <span>{progressPercent}%</span>
               </div>
               <div className="progress-track">
-                <span style={{ width: `${(completed / TOTAL_WAVES) * 100}%` }} />
+                <span style={{ width: `${progressPercent}%` }} />
               </div>
             </div>
           ) : null}
@@ -114,13 +118,31 @@ export function MainMenu({ snapshot }: { snapshot: AppSnapshot }) {
               {primaryLabel}
               <Icon name="arrow-right" size={22} />
             </button>
-            {profile && allWaves ? (
+            {profile && allWaves && !inMultiverse ? (
+              <button type="button" className="button button--soft" data-testid="menu-multiverse"
+                onClick={() => controller.enterMultiverse()}>
+                <Icon name="boss-crown" size={19} /> {t('multiverseEnter')}
+              </button>
+            ) : null}
+            {profile && allWaves && !inMultiverse ? (
               <p className="all-waves-badge">
                 <Icon name="trophy" size={18} />
                 {t('menuAllWaves')}
               </p>
             ) : null}
             <div className="menu-secondary">
+              {profile ? (
+                <button type="button" className="button button--soft" data-testid="menu-trophies"
+                  onClick={() => controller.openModal('trophies')}>
+                  <Icon name="trophy" size={18} /> Trófeaszoba
+                </button>
+              ) : null}
+              {completed > 0 ? (
+                <button type="button" className="button button--soft" data-testid="menu-practice"
+                  onClick={() => controller.openModal('practice')}>
+                  {t('practiceTitle')}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="button button--soft"

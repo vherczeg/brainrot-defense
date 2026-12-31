@@ -1,5 +1,6 @@
 import { ENEMY_DEFINITIONS } from './enemies';
 import { EXPANSION_COLUMN_ORDER } from './grid';
+import { isMultiverseWave } from './multiverse';
 import type { WaveDefinition, WaveEnemyConfig } from './types';
 import { getWaveForProfile } from './waves';
 
@@ -30,7 +31,7 @@ function isSurpriseBossWave(wave: WaveDefinition): boolean {
 
 export function applyMirrorInvasion(wave: WaveDefinition, expansionCells: number): WaveDefinition {
   const count = mirrorEnemyCount(expansionCells);
-  if (count === 0) return wave;
+  if (count === 0 || isMultiverseWave(wave.id)) return wave;
 
   // A solo surprise-boss encounter keeps its unique identity: no extra minions.
   if (isSurpriseBossWave(wave)) return wave;

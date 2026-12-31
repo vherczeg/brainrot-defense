@@ -1,12 +1,18 @@
 import { isCharacterTypeId } from '../../game/domain/characters';
+import { isCommanderTactic } from '../../game/domain/commanderTactics';
 import { isDifficulty } from '../../game/domain/difficulty';
+import { readMultiverseRecords } from '../../game/domain/multiverseRecords';
+import { maxRankForProfile, type LegendaryProgress } from '../../game/domain/legendaryProgress';
+import { FIRST_STAR_DURATION_MS, isLuckyStarWave, MIN_STAR_WAVE_GAP } from '../../game/domain/luckyStar';
 import { unlockedExpansionColumns, EXPANSION_ROW } from '../../game/domain/grid';
-import { MAX_CHARACTER_XP, MAX_MERGE_RANK } from '../../game/domain/progression';
+import { MAX_CHARACTER_XP } from '../../game/domain/progression';
 import {
   ALLY_ROW_START,
   BOARD_COLS,
   BOARD_ROWS,
+  CAMPAIGN_MAX_MERGE_RANK,
   FIRST_CAMPAIGN_TOTAL_WAVES,
+  LAST_MULTIVERSE_WAVE,
   MAX_ARMY_SIZE,
   MAX_COINS,
   MAX_DEFEAT_AID_REWARDS,
@@ -122,6 +128,7 @@ function parseSettings(value: unknown): Result<GameSettings> {
     reducedMotion: value.reducedMotion,
     battleSpeed,
     difficulty: (rawDifficulty ?? 'normal') as Difficulty,
+    ...(isCommanderTactic(value.commanderTactic) ? { commanderTactic: value.commanderTactic } : {}),
   });
 }
 
@@ -147,19 +154,19 @@ function parseUpgrades(value: unknown): Result<Readonly<Record<string, number>>>
 
 function parseCompletedWaves(value: unknown): Result<readonly number[]> {
   if (!Array.isArray(value)) return fail('invalid-import', 'completedWaves');
-  const completedWaves: number[] = [];
+  const completedWaves = new Set<number>();
   for (const wave of value) {
-    if (!isInt(wave, 1, TOTAL_WAVES)) return fail('invalid-import', 'completedWaves.item');
-    if (completedWaves.includes(wave)) return fail('invalid-import', 'completedWaves.duplicate');
-    completedWaves.push(wave);
+    if (!isInt(wave, 1, LAST_MULTIVERSE_WAVE)) return fail('invalid-import', 'completedWaves.item');
+    if (completedWaves.has(wave)) return fail('invalid-import', 'completedWaves.duplicate');
+    completedWaves.add(wave);
   }
-  completedWaves.sort((a, b) => a - b);
-  for (let index = 0; index < completedWaves.length; index += 1) {
-    if (completedWaves[index] !== index + 1) {
+  const orderedWaves = [...completedWaves].sort((a, b) => a - b);
+  for (let index = 0; index < orderedWaves.length; index += 1) {
+    if (orderedWaves[index] !== index + 1) {
       return fail('invalid-import', 'completedWaves.prefix');
     }
   }
-  return ok(completedWaves);
+  return ok(orderedWaves);
 }
 
 function parseBaseProfile(value: Record<string, unknown>): Result<{
@@ -184,10 +191,10 @@ function parseBaseProfile(value: Record<string, unknown>): Result<{
     return fail('invalid-import', 'name');
   }
   if (!isInt(value.coins, 0, MAX_COINS)) return fail('invalid-import', 'coins');
-  if (!isInt(value.currentWave, 1, TOTAL_WAVES)) {
+  if (!isInt(value.currentWave, 1, LAST_MULTIVERSE_WAVE)) {
     return fail('invalid-import', 'currentWave');
   }
-  if (!isInt(value.unlockedWave, 1, TOTAL_WAVES)) {
+  if (!isInt(value.unlockedWave, 1, LAST_MULTIVERSE_WAVE)) {
     return fail('invalid-import', 'unlockedWave');
   }
   if (value.currentWave > value.unlockedWave) {
@@ -195,7 +202,9 @@ function parseBaseProfile(value: Record<string, unknown>): Result<{
   }
   const completedWaves = parseCompletedWaves(value.completedWaves);
   if (!completedWaves.ok) return completedWaves;
-  const expectedCurrentWave = Math.min(completedWaves.value.length + 1, TOTAL_WAVES);
+  const completedCount = completedWaves.value.length;
+  const expectedCurrentWave = Math.min(completedCount + 1, LAST_MULTIVERSE_WAVE);
+  const campaignRestingPoint = completedCount === TOTAL_WAVES && value.currentWave === TOTAL_WAVES;
   // Saves written when the campaign ended at wave 10 (M0.1) or wave 20 (M3.x) stored
   // currentWave/unlockedWave at the final wave. Opening the next wave must not corrupt
   // them: accept that legacy shape and advance it in memory.
@@ -204,7 +213,7 @@ function parseBaseProfile(value: Record<string, unknown>): Result<{
       value.currentWave === PREVIOUS_TOTAL_WAVES) ||
     (completedWaves.value.length >= FIRST_CAMPAIGN_TOTAL_WAVES &&
       value.currentWave === FIRST_CAMPAIGN_TOTAL_WAVES);
-  if (value.currentWave !== expectedCurrentWave && !legacyMaxedWave) {
+  if (value.currentWave !== expectedCurrentWave && !legacyMaxedWave && !campaignRestingPoint) {
     return fail('invalid-import', 'currentWave.order');
   }
   // Saves made when the campaign ended at wave 10 stored currentWave/unlockedWave as 10.
@@ -254,11 +263,12 @@ function parseDefeatCounts(
   value: unknown,
   field: 'defeatXpCounts' | 'defeatAidCounts',
   maxCount: number,
+  maxWave: number,
 ): Result<readonly number[]> {
   if (value === undefined) return ok(Array.from({ length: TOTAL_WAVES }, () => 0));
   // Saves written by earlier 20-wave versions store a shorter array. Pad with zeros so the
   // campaign extension never invalidates existing progress.
-  if (!Array.isArray(value) || value.length > TOTAL_WAVES) {
+  if (!Array.isArray(value) || value.length > maxWave) {
     return fail('invalid-import', field);
   }
   const counts: number[] = [];
@@ -270,11 +280,11 @@ function parseDefeatCounts(
   return ok(counts);
 }
 
-function parseCharacter(value: unknown): Result<CharacterInstance> {
+function parseCharacter(value: unknown, maxRank: number): Result<CharacterInstance> {
   if (!isRecord(value)) return fail('invalid-import', 'character');
   if (!isSafeId(value.id)) return fail('invalid-import', 'character.id');
   if (!isCharacterTypeId(value.typeId)) return fail('invalid-import', 'character.typeId');
-  if (!isInt(value.mergeRank, 1, MAX_MERGE_RANK)) {
+  if (!isInt(value.mergeRank, 1, maxRank)) {
     return fail('invalid-import', 'character.mergeRank');
   }
   if (!isInt(value.totalXp, 0, MAX_CHARACTER_XP)) {
@@ -303,7 +313,7 @@ function parseLegacyCharacter(value: unknown): Result<LegacyCharacterInstanceV1>
   }
   if (!isSafeId(value.id)) return fail('invalid-import', 'character.id');
   if (!isCharacterTypeId(value.typeId)) return fail('invalid-import', 'character.typeId');
-  if (!isInt(value.level, 1, MAX_MERGE_RANK)) {
+  if (!isInt(value.level, 1, CAMPAIGN_MAX_MERGE_RANK)) {
     return fail('invalid-import', 'character.level');
   }
   if (!isInt(value.col, 0, BOARD_COLS - 1)) {
@@ -348,19 +358,57 @@ function parseCharacterList<T>(
   return ok(characters);
 }
 
+function parseLegendaryProgress(
+  value: unknown,
+  profile: Pick<PlayerProfile, 'profileId' | 'currentWave' | 'lastSavedAt'>,
+): Result<LegendaryProgress | undefined> {
+  if (value === undefined) return ok(undefined);
+  if (!isRecord(value)) return fail('invalid-import', 'legendaryProgress');
+  const { starsUsed, bestRank, mythicArmy, star } = value;
+  const maxStars = 1 + Math.floor(LAST_MULTIVERSE_WAVE / MIN_STAR_WAVE_GAP);
+  if (!isInt(starsUsed, 0, maxStars) ||
+      (bestRank !== 0 && !isInt(bestRank, CAMPAIGN_MAX_MERGE_RANK, maxRankForProfile(profile))) ||
+      typeof mythicArmy !== 'boolean' || (mythicArmy && bestRank !== maxRankForProfile(profile)) ||
+      (mythicArmy && maxRankForProfile(profile) === CAMPAIGN_MAX_MERGE_RANK)) {
+    return fail('invalid-import', 'legendaryProgress.records');
+  }
+  if (star === undefined) return starsUsed === 0
+    ? ok({ starsUsed, bestRank, mythicArmy })
+    : fail('invalid-import', 'legendaryProgress.star');
+  if (!isRecord(star) || !isInt(star.wave, 1, LAST_MULTIVERSE_WAVE) ||
+      !isLuckyStarWave(profile.profileId, star.wave) ||
+      !isInt(star.expiresAt, 1, profile.lastSavedAt + FIRST_STAR_DURATION_MS) ||
+      typeof star.first !== 'boolean' || typeof star.used !== 'boolean' ||
+      (star.used && starsUsed === 0) || (star.first && starsUsed !== Number(star.used))) {
+    return fail('invalid-import', 'legendaryProgress.star');
+  }
+  return ok({ starsUsed, bestRank, mythicArmy, star: {
+    wave: star.wave, expiresAt: star.expiresAt, first: star.first, used: star.used,
+  } });
+}
+
 export function validateProfile(value: unknown): Result<PlayerProfile> {
   if (!isRecord(value)) return fail('invalid-import', 'profile');
   const base = parseBaseProfile(value);
   if (!base.ok) return base;
-  const characters = parseCharacterList(value.characters, parseCharacter, (character) => character);
+  const maxRank = maxRankForProfile(base.value);
+  const characters = parseCharacterList(value.characters, (unit) => parseCharacter(unit, maxRank), (unit) => unit);
+  const legendaryProgress = parseLegendaryProgress(value.legendaryProgress, base.value);
+  if (!legendaryProgress.ok) return legendaryProgress;
   if (!characters.ok) return characters;
-  const defeatXpCounts = parseDefeatCounts(value.defeatXpCounts, 'defeatXpCounts', MAX_DEFEAT_XP_REWARDS);
+  const maxDefeatWave = Math.max(TOTAL_WAVES, base.value.currentWave);
+  const defeatXpCounts = parseDefeatCounts(
+    value.defeatXpCounts, 'defeatXpCounts', MAX_DEFEAT_XP_REWARDS, maxDefeatWave,
+  );
   if (!defeatXpCounts.ok) return defeatXpCounts;
   const defeatAidCounts =
     value.defeatAidCounts === undefined
       ? ok(undefined)
-      : parseDefeatCounts(value.defeatAidCounts, 'defeatAidCounts', MAX_DEFEAT_AID_REWARDS);
+      : parseDefeatCounts(
+          value.defeatAidCounts, 'defeatAidCounts', MAX_DEFEAT_AID_REWARDS, maxDefeatWave,
+        );
   if (!defeatAidCounts.ok) return defeatAidCounts;
+  const multiverseRecords = readMultiverseRecords(value.multiverseRecords, base.value.completedWaves);
   // A unit may only occupy a third-row cell that the profile has actually purchased.
   const unlockedColumns = unlockedExpansionColumns(base.value.expansionCells);
   for (const character of characters.value) {
@@ -376,6 +424,8 @@ export function validateProfile(value: unknown): Result<PlayerProfile> {
     unlockedWave: base.value.unlockedWave,
     completedWaves: base.value.completedWaves,
     characters: characters.value,
+    ...(multiverseRecords ? { multiverseRecords } : {}),
+    ...(legendaryProgress.value ? { legendaryProgress: legendaryProgress.value } : {}),
     defeatXpCounts: defeatXpCounts.value,
     ...(defeatAidCounts.value === undefined ? {} : { defeatAidCounts: defeatAidCounts.value }),
     upgrades: base.value.upgrades,

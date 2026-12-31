@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CAMPAIGN_MAX_MERGE_RANK } from '../../src/game/domain/types';
 import {
   CHARACTER_DEFINITIONS,
   characterStats,
@@ -110,9 +111,12 @@ describe('character stats', () => {
 
   it('matches the documented maximum boundaries', () => {
     const def = CHARACTER_DEFINITIONS['laser-crocodile'];
+    const campaign = characterStats('laser-crocodile', CAMPAIGN_MAX_MERGE_RANK, MAX_CHARACTER_XP);
+    expect(campaign.attack).toBe(Math.round(def.baseAttack * 1.45 ** 9 * (1 + 0.035 * 99)));
+    expect(campaign.maxHp).toBe(Math.round(def.baseHp * 1.5 ** 9 * (1 + 0.04 * 99)));
     const max = characterStats('laser-crocodile', MAX_MERGE_RANK, MAX_CHARACTER_XP);
-    expect(max.attack).toBe(Math.round(def.baseAttack * 1.45 ** 9 * (1 + 0.035 * 99)));
-    expect(max.maxHp).toBe(Math.round(def.baseHp * 1.5 ** 9 * (1 + 0.04 * 99)));
+    expect(max.attack).toBe(Math.round(def.baseAttack * 1.45 ** 9 * 1.24 ** 2 * (1 + 0.035 * 99)));
+    expect(max.maxHp).toBe(Math.round(def.baseHp * 1.5 ** 9 * 1.27 ** 2 * (1 + 0.04 * 99)));
   });
 
   it('is monotonic and clamps invalid rank/XP values safely', () => {

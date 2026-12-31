@@ -16,6 +16,8 @@ import {
   type MergeUndo,
 } from '../game/commands/profileCommands';
 import { canMergeCharacters, CHARACTER_DEFINITIONS, sellRefund } from '../game/domain/characters';
+import { claimLuckyStar, keepLuckyStarHistory, offerLuckyStar } from '../game/domain/luckyStar';
+import { maxRankForProfile, rankAchievementName, recordLegendaryRanks, type LuckyStarOffer } from '../game/domain/legendaryProgress';
 import { characterLevelFromXp, MAX_CHARACTER_XP } from '../game/domain/progression';
 import {
   characterAt,
@@ -27,6 +29,9 @@ import { createInitialProfile, DEFAULT_SOUND_VOLUME } from '../game/domain/state
 import { encounterBosses } from '../game/domain/bossEncounter';
 import { getWaveForProfile } from '../game/domain/waves';
 import {
+  CAMPAIGN_MAX_MERGE_RANK,
+  FIRST_MULTIVERSE_WAVE,
+  LAST_MULTIVERSE_WAVE,
   MAX_DEFEAT_XP_REWARDS,
   MAX_PROFILES,
   TOTAL_WAVES,
@@ -45,6 +50,8 @@ import {
 } from '../game/domain/types';
 import { resolveWave } from '../game/domain/mirrorInvasion';
 import { createBattleState } from '../game/simulation/battle';
+import type { BattleReport } from '../game/simulation/battleReport';
+import { recordMultiverseBattle } from '../game/domain/multiverseRecords';
 import { campaignBattleSeed } from '../game/simulation/battleSeed';
 import { BattleSession, type BattleRenderFrame } from '../game/simulation/battleSession';
 import type { BattleEvent, BattleState } from '../game/simulation/types';
@@ -60,7 +67,7 @@ export const MAX_UNDO_MERGES = 10;
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'unavailable';
 export type ToastTone = 'info' | 'success' | 'error' | 'reward';
 export type ModalId =
-  'settings' | 'save' | 'tutorial' | 'import-confirm' | 'surrender' | 'sell-confirm' | null;
+  'settings' | 'save' | 'tutorial' | 'import-confirm' | 'surrender' | 'sell-confirm' | 'practice' | 'trophies' | null;
 
 export interface ToastView {
   readonly id: number;
@@ -83,10 +90,12 @@ export interface BattleHudView {
   readonly paused: boolean;
   readonly speed: BattleSpeed;
   readonly guardianUsed: boolean;
+  readonly specialTimeLimit?: number;
 }
 
 export interface BattleResultView {
   readonly outcome: 'victory' | 'defeat';
+  readonly battleReport?: BattleReport;
   readonly waveId: number;
   readonly difficulty: Difficulty;
   readonly rewardCoins: number;
@@ -122,12 +131,13 @@ export interface PrepView {
   }[];
   readonly reducedMotion: boolean;
   readonly expansionCells: number;
+  readonly maxRank: number;
   readonly unlockedExpansionColumns: readonly number[];
 }
 
 export interface VisualEvent {
   readonly id: number;
-  readonly type: 'merge' | 'purchase' | 'expansion' | 'move' | 'sell';
+  readonly type: 'star' | 'merge' | 'purchase' | 'expansion' | 'move' | 'sell';
   readonly col: number;
   readonly row: number;
   readonly mergeRank?: number;
@@ -151,6 +161,7 @@ export interface AppSnapshot {
   readonly persistenceGranted: boolean | null;
   readonly profiles: readonly ProfileSummary[];
   readonly activeProfile: PlayerProfile | null;
+  readonly practiceWaveId: number | null;
   readonly selectedCharacterId: string | null;
   readonly modal: ModalId;
   readonly prepVersion: number;
@@ -197,6 +208,8 @@ function errorKey(code: CommandErrorCode): TranslationKey {
     'type-mismatch': 'errorTypeMismatch',
     'rank-mismatch': 'errorRankMismatch',
     'max-rank': 'errorMaxRank',
+    'rank-unavailable': 'errorRankUnavailable',
+    'star-unavailable': 'errorStarUnavailable',
     'insufficient-coins': 'errorInsufficientCoins',
     'coin-overflow': 'errorCoinOverflow',
     'profile-limit': 'profileLimit',
@@ -232,6 +245,7 @@ function buildHud(state: BattleState, session: BattleSession): BattleHudView {
     paused: session.isPaused(),
     speed: session.getSpeed(),
     guardianUsed: state.guardianExpiresAt !== undefined,
+    ...(state.multiverse?.timeLimitSec ? { specialTimeLimit: state.multiverse.timeLimitSec } : {}),
   };
 }
 
@@ -294,12 +308,14 @@ export class GameController {
   private session: BattleSession | null = null;
   private rafId: number | null = null;
   private lastFrameTime = 0;
+  private pendingLuckyStar: LuckyStarOffer | undefined;
   private endTimer: ReturnType<typeof setTimeout> | null = null;
   private battleAttempt = 0;
   private battleResolved = false;
   private battleFinishing = false;
   private battleRoster: readonly string[] = [];
   private battleWaveId: number | null = null;
+  private practiceWaveId: number | null = null;
   private initialized = false;
   private initializationPromise: Promise<void> | null = null;
 
@@ -341,6 +357,7 @@ export class GameController {
       persistenceGranted: this.persistenceGranted,
       profiles: this.profiles,
       activeProfile: this.profile,
+      practiceWaveId: this.practiceWaveId,
       selectedCharacterId: this.selectedId,
       modal: this.modal,
       prepVersion: this.prepVersion,
@@ -519,6 +536,7 @@ export class GameController {
   }
 
   openProfiles(): void {
+    this.practiceWaveId = null;
     void this.refreshProfiles();
     this.screen = 'profiles';
     this.modal = null;
@@ -532,6 +550,7 @@ export class GameController {
 
   goToMenu(): void {
     this.stopBattle();
+    this.practiceWaveId = null;
     this.screen = 'menu';
     this.phase = 'preparation';
     this.result = null;
@@ -542,19 +561,37 @@ export class GameController {
     this.emit();
   }
 
-  enterGame(): void {
+  enterGame(practiceWaveId: number | null = null): void {
     if (!this.profile) {
       this.openProfiles();
       return;
     }
+    if (this.phase === 'battle' ||
+      (practiceWaveId !== null && !this.profile.completedWaves.includes(practiceWaveId))) return;
+    if (this.phase === 'result') this.stopBattle();
+    this.practiceWaveId = practiceWaveId;
     this.screen = 'game';
     this.phase = 'preparation';
     this.result = null;
     this.selectedId = null;
     this.sellOffer = null;
     this.prepVersion += 1;
-    this.modal = this.profile.tutorialSeen ? null : 'tutorial';
+    this.modal = this.profile.tutorialSeen || practiceWaveId !== null ? null : 'tutorial';
     this.emit();
+  }
+
+  enterMultiverse(): void {
+    const profile = this.profile;
+    if (!profile || this.phase === 'battle' || !profile.completedWaves.includes(TOTAL_WAVES)) return;
+    this.enterGame();
+    if (profile.currentWave < FIRST_MULTIVERSE_WAVE) {
+      this.commitProfile({
+        ...profile,
+        currentWave: FIRST_MULTIVERSE_WAVE,
+        unlockedWave: Math.max(profile.unlockedWave, FIRST_MULTIVERSE_WAVE),
+        lastSavedAt: this.now(),
+      });
+    }
   }
 
   async createProfile(name: string): Promise<void> {
@@ -800,7 +837,7 @@ export class GameController {
         const selected = this.profile.characters.find(
           (character) => character.id === this.selectedId,
         );
-        if (selected && canMergeCharacters(selected, occupant)) {
+        if (selected && canMergeCharacters(selected, occupant, maxRankForProfile(this.profile))) {
           this.performMerge(selected.id, occupant.id);
           return;
         }
@@ -825,7 +862,7 @@ export class GameController {
     }
     const source = this.profile.characters.find((character) => character.id === characterId);
     if (!source) return;
-    if (canMergeCharacters(source, target)) {
+    if (canMergeCharacters(source, target, maxRankForProfile(this.profile))) {
       this.performMerge(source.id, target.id);
       return;
     }
@@ -856,6 +893,7 @@ export class GameController {
       if (this.undoStack.length > MAX_UNDO_MERGES) this.undoStack.shift();
     }
     const definition = CHARACTER_DEFINITIONS[outcome.value.merged.typeId];
+    const achievement = this.newRankAchievement(outcome.value.profile);
     this.selectedId = outcome.value.merged.id;
     this.pushVisualEvent(
       'merge',
@@ -864,12 +902,12 @@ export class GameController {
       outcome.value.merged.mergeRank,
     );
     this.sound.play('merge');
+    this.commitProfile(outcome.value.profile);
     this.showToastKey(
-      'toastMerged',
-      { name: definition.nameHu, rank: outcome.value.merged.mergeRank },
+      achievement ? 'toastRankAchievement' : 'toastMerged',
+      { name: definition.nameHu, rank: outcome.value.merged.mergeRank, achievement: achievement ?? '' },
       'success',
     );
-    this.commitProfile(outcome.value.profile);
   }
 
   undo(): void {
@@ -909,9 +947,9 @@ export class GameController {
     this.commitProfile(outcome.value);
   }
 
-  purchase(typeId: CharacterTypeId): void {
-    if (!this.profile || this.phase !== 'preparation') return;
-    const outcome = purchaseCharacter(this.profile, typeId, this.now());
+  purchase(typeId: CharacterTypeId, mergeRank = 1): void {
+    if (!this.profile || this.phase !== 'preparation' || (mergeRank > 1 && this.modal)) return;
+    const outcome = purchaseCharacter(this.profile, typeId, this.now(), mergeRank);
     if (!outcome.ok) {
       this.showToastKey(errorKey(outcome.error), {}, 'error');
       this.sound.play('error');
@@ -922,10 +960,14 @@ export class GameController {
     this.selectedId = purchased.id;
     this.pushVisualEvent('purchase', purchased.col, purchased.row);
     this.sound.play('buy');
+    const achievement = this.newRankAchievement(nextProfile);
+    this.commitProfile(nextProfile);
     this.showToastKey(
-      'toastPurchased',
+      achievement ? 'toastRankAchievement' : mergeRank === 1 ? 'toastPurchased' : 'toastRankPurchased',
       {
         name: CHARACTER_DEFINITIONS[typeId].nameHu,
+        rank: mergeRank,
+        achievement: achievement ?? '',
         col: purchased.col + 1,
         row: purchased.row + 1,
         coins: nextProfile.coins,
@@ -934,7 +976,62 @@ export class GameController {
       },
       'success',
     );
-    this.commitProfile(nextProfile);
+  }
+
+  private luckyStarProfile(): PlayerProfile | undefined {
+    return this.screen === 'game' && this.phase === 'preparation' && !this.modal &&
+      this.practiceWaveId === null ? this.profile ?? undefined : undefined;
+  }
+
+  getLuckyStarOffer(): LuckyStarOffer | undefined {
+    const profile = this.luckyStarProfile();
+    const star = profile?.legendaryProgress?.star;
+    return star && star !== this.pendingLuckyStar && star.wave === profile?.currentWave &&
+      !profile.completedWaves.includes(star.wave) ? star : undefined;
+  }
+
+  offerLuckyStarOnVisibleBoard(): void {
+    const profile = this.luckyStarProfile();
+    if (!profile) return;
+    const next = offerLuckyStar(profile, this.now());
+    if (next === profile) return;
+    this.pendingLuckyStar = this.storageAvailable ? next.legendaryProgress?.star : undefined;
+    this.commitProfile(next, { silent: true });
+  }
+
+  useLuckyStar(characterId: string): void {
+    const profile = this.luckyStarProfile();
+    if (!profile || !this.getLuckyStarOffer()) return;
+    const outcome = claimLuckyStar(profile, characterId, this.now());
+    if (!outcome.ok) {
+      this.showToastKey(errorKey(outcome.error), {}, 'error');
+      this.sound.play('error');
+      return;
+    }
+    const { promoted, profile: next } = outcome.value;
+    const count = next.legendaryProgress?.starsUsed;
+    const achievement = [this.newRankAchievement(next),
+      count === 1 ? 'Ábel szerencséje' : count === 10 ? 'A szerencse mestere' : undefined,
+    ].filter(Boolean).join(' · ');
+    this.selectedId = promoted.id;
+    this.undoStack = this.undoStack.filter(({ mergedId }) => mergedId !== promoted.id);
+    this.pushVisualEvent('star', promoted.col, promoted.row, promoted.mergeRank);
+    this.sound.play('lucky-star');
+    this.commitProfile(next);
+    this.showToastKey(achievement ? 'toastStarAchievement' : 'toastStarPromoted', {
+      name: CHARACTER_DEFINITIONS[promoted.typeId].nameHu,
+      from: promoted.mergeRank - 1,
+      to: promoted.mergeRank,
+      achievement: achievement ?? '',
+    }, 'reward');
+  }
+
+  private newRankAchievement(next: PlayerProfile): string | undefined {
+    const previous = this.profile ? recordLegendaryRanks(this.profile).legendaryProgress : undefined;
+    const progress = next.legendaryProgress;
+    if (!progress) return undefined;
+    if (progress.mythicArmy && !previous?.mythicArmy) return 'Mitikus sereg';
+    return progress.bestRank > (previous?.bestRank ?? 0) ? rankAchievementName(progress.bestRank) : undefined;
   }
 
   purchaseUpgrade(kind: UpgradeKind): void {
@@ -1091,7 +1188,7 @@ export class GameController {
       this.sound.play('error');
       return;
     }
-    const wave = resolveWave(this.profile, this.profile.currentWave);
+    const wave = resolveWave(this.profile, this.practiceWaveId ?? this.profile.currentWave);
     if (!wave) {
       this.showToastKey('errorInvalidWave', {}, 'error');
       return;
@@ -1105,6 +1202,7 @@ export class GameController {
       seed,
       this.profile.settings.difficulty,
       this.profile.upgrades,
+      this.profile.settings.commanderTactic,
     );
     this.session = new BattleSession(state, this.profile.settings.battleSpeed);
     this.phase = 'battle';
@@ -1171,8 +1269,11 @@ export class GameController {
     this.battleResolved = true;
     this.stopBattleLoop();
     const reduced = this.profile?.settings.reducedMotion || prefersReducedMotion();
-    const boss = this.session?.getState().units.some((unit) => unit.isBoss);
-    const delay = reduced ? 150 : status === 'victory' && boss ? 930 : 430;
+    const state = this.session?.getState();
+    const major = state?.multiverse
+      ? Boolean(state.multiverse.event || state.multiverse.finale)
+      : state?.units.some((unit) => unit.isBoss);
+    const delay = reduced ? 150 : status === 'victory' && major ? 930 : 430;
     this.endTimer = this.schedule(() => {
       this.endTimer = null;
       this.finishBattle(status);
@@ -1187,17 +1288,20 @@ export class GameController {
     if (!this.profile || this.phase !== 'battle' || this.battleFinishing) return;
     this.battleFinishing = true;
     if (this.modal === 'surrender') this.modal = null;
-    const waveId = this.battleWaveId ?? this.profile.currentWave;
+    const waveId = this.battleWaveId ?? this.practiceWaveId ?? this.profile.currentWave;
     const difficulty = this.session?.getState().difficulty ?? this.profile.settings.difficulty;
     const profileToken = this.profileChangeToken;
+    const battleReport = this.session?.getReport();
+    const playedWave = getWaveForProfile(this.profile.profileId, waveId);
     const summary = {
+      ...(battleReport ? { battleReport } : {}),
       alliesAlive: this.battleHud?.alliesAlive ?? 0,
       rosterSize: this.battleRoster.length,
       enemiesAlive: this.battleHud?.enemiesAlive ?? 0,
     };
     if (status === 'victory') {
       const { profileId, completedWaves } = this.profile;
-      const bosses = encounterBosses(getWaveForProfile(profileId, waveId));
+      const bosses = encounterBosses(playedWave);
       const resolved = resolveBattleRewards(this.profile, waveId, this.battleRoster, this.now());
       if (!resolved.ok) {
         this.battleFinishing = false;
@@ -1230,10 +1334,11 @@ export class GameController {
         return;
       }
 
-      const nextProfile = resolved.value.profile;
+      const nextProfile = playedWave && battleReport
+        ? recordMultiverseBattle(resolved.value.profile, playedWave, difficulty, battleReport.damageDealt, true)
+        : resolved.value.profile;
       const nextCompletedAllWaves =
-        waveId === TOTAL_WAVES &&
-        nextProfile.completedWaves.length >= TOTAL_WAVES;
+        resolved.value.firstCompletion && (waveId === TOTAL_WAVES || waveId === LAST_MULTIVERSE_WAVE);
       const result: BattleResultView = {
         outcome: 'victory',
         waveId,
@@ -1273,8 +1378,10 @@ export class GameController {
           if (stillActive) {
             this.result = result;
             this.phase = 'result';
-            this.sound.play(result.completedAllWaves ? 'campaign-victory' :
-              bosses.length ? 'boss-victory' : 'victory');
+            const encounter = playedWave?.multiverse;
+            const epic = result.completedAllWaves || (encounter?.finale && result.firstCompletion);
+            this.sound.play(epic ? 'campaign-victory' :
+              (encounter ? encounter.event : bosses.length) ? 'boss-victory' : 'victory');
             if (resolved.value.coinOverflow) {
               this.showToastKey('errorCoinOverflow', {}, 'error');
             }
@@ -1293,7 +1400,11 @@ export class GameController {
     }
 
     const defeated = resolveDefeatRewards(this.profile, waveId, this.battleRoster, this.now());
-    const nextProfile = defeated.ok ? defeated.value.profile : this.profile;
+    const nextProfile = defeated.ok
+      ? playedWave && battleReport
+        ? recordMultiverseBattle(defeated.value.profile, playedWave, difficulty, battleReport.damageDealt, false)
+        : defeated.value.profile
+      : this.profile;
     const result: BattleResultView = {
       outcome: 'defeat',
       waveId,
@@ -1492,7 +1603,13 @@ export class GameController {
       this.writes.getEpoch(profile.profileId),
       () => repo.saveProfile(profile),
       (saved) => {
-        if (this.profile !== profile) return;
+        const pending = this.pendingLuckyStar;
+        const revealed = saved.ok && pending && profile.legendaryProgress?.star === pending;
+        if (revealed) this.pendingLuckyStar = undefined;
+        if (this.profile !== profile) {
+          if (revealed && this.profile?.legendaryProgress?.star === pending) this.emit();
+          return;
+        }
         if (saved.ok) {
           this.saveStatus = 'saved';
           this.emit();
@@ -1549,8 +1666,9 @@ export class GameController {
   }
 
   async confirmImport(): Promise<void> {
-    const imported = this.pendingImport;
-    if (!imported) return;
+    const incoming = this.pendingImport;
+    if (!incoming) return;
+    let imported = this.profile ? keepLuckyStarHistory(incoming, this.profile) : incoming;
     this.profileChangeToken += 1;
     if (this.repository && this.storageAvailable) {
       const session = await this.sessionGuard.acquire(imported.profileId);
@@ -1562,7 +1680,14 @@ export class GameController {
       const repository = this.repository;
       const saved = await this.writes.enqueueBarrier(
         imported.profileId,
-        () => repository.saveProfileAndActivate(imported),
+        async () => {
+          if (this.profile?.profileId !== imported.profileId &&
+              this.profiles.some(({ profileId }) => profileId === imported.profileId)) {
+            const previous = await repository.loadProfile(imported.profileId);
+            if (previous.ok) imported = keepLuckyStarHistory(imported, previous.value);
+          }
+          return repository.saveProfileAndActivate(imported);
+        },
         true,
       );
       if (!saved.ok) {
@@ -1582,6 +1707,8 @@ export class GameController {
     this.undoStack = [];
     this.sellOffer = null;
     this.profile = imported;
+    this.pendingLuckyStar = undefined;
+    this.practiceWaveId = null;
     this.profiles = this.upsertSummary(imported);
     this.pendingImport = null;
     this.pendingImportName = null;
@@ -1622,6 +1749,7 @@ export class GameController {
         mergeTargets: [],
         reducedMotion: true,
         expansionCells: 0,
+        maxRank: CAMPAIGN_MAX_MERGE_RANK,
         unlockedExpansionColumns: [],
       };
     }
@@ -1634,14 +1762,14 @@ export class GameController {
       : [];
     const mergeTargets = selected
       ? this.profile.characters
-          .filter((character) => canMergeCharacters(selected, character))
+          .filter((character) => canMergeCharacters(selected, character, maxRankForProfile(this.profile!)))
           .map((character) => ({
             col: character.col,
             row: character.row,
             characterId: character.id,
           }))
       : [];
-    const wave = resolveWave(this.profile, this.profile.currentWave);
+    const wave = resolveWave(this.profile, this.practiceWaveId ?? this.profile.currentWave);
     return {
       version: this.prepVersion,
       selectedId: this.selectedId,
@@ -1651,6 +1779,7 @@ export class GameController {
       mergeTargets,
       reducedMotion: this.profile.settings.reducedMotion,
       expansionCells: this.profile.expansionCells,
+      maxRank: maxRankForProfile(this.profile),
       unlockedExpansionColumns: unlockedExpansionColumns(this.profile.expansionCells),
     };
   }

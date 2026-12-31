@@ -10,10 +10,12 @@ function color(value: number): string {
 
 export function VictoryEffects({
   bosses,
+  bossCount,
   finale,
   active,
 }: {
   bosses: readonly EnemyDefinition[];
+  bossCount: number;
   finale: boolean;
   active: boolean;
 }) {
@@ -26,18 +28,18 @@ export function VictoryEffects({
   return (
     <>
       <div
-        className="victory-banner"
+        className={bosses.length > 1 ? 'victory-banner victory-banner--lineup' : 'victory-banner'}
         style={{ '--boss-color': accent } as CSSProperties}
         data-testid="victory-banner"
       >
         <div className="victory-banner__portraits">
-          {bosses.map((entry) => (
+          {bosses.slice(0, 3).map((entry) => (
             <CreatureAvatar key={entry.id} kind={entry.id} size={72} />
           ))}
         </div>
         <div>
           <p className="victory-banner__label">
-            {t(
+            {bossCount > 1 ? t('multiverseBossVictory', { count: bossCount }) : t(
               finale
                 ? 'resultFinalBanner'
                 : boss.isSurpriseBoss
@@ -48,6 +50,17 @@ export function VictoryEffects({
           <p className="victory-banner__name">{bosses.map(({ nameHu }) => nameHu).join(' · ')}</p>
         </div>
       </div>
+      {active && finale ? (
+        <div className="victory-fireworks" aria-hidden="true">
+          {[0, 1, 2].map((burst) => (
+            <div key={burst} style={{ '--burst-x': `${23 + burst * 27}%`, '--burst-y': `${20 + (burst % 2) * 21}%`, '--burst-delay': `${burst * 170}ms` } as CSSProperties}>
+              {Array.from({ length: 10 }, (_, ray) => (
+                <i key={ray} style={{ '--burst-angle': `${ray * 36}deg`, '--burst-color': palette[(burst + ray) % palette.length] } as CSSProperties} />
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : null}
       {active ? (
         <div
           className="victory-confetti"

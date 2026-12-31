@@ -1,30 +1,80 @@
 import { describe, expect, it } from 'vitest';
 import { characterStats } from '../../src/game/domain/characters';
+import type { Difficulty } from '../../src/game/domain/types';
+import { getWave } from '../../src/game/domain/waves';
 import {
   createBattleState,
   entityDistance,
   runBattleToCompletion,
   stepBattle,
 } from '../../src/game/simulation/battle';
-import type { BattleUnit } from '../../src/game/simulation/types';
+import { FIXED_TICK_SECONDS, type BattleUnit } from '../../src/game/simulation/types';
 import { oneEnemyWave, unit, waveWith } from './testFixtures';
 
 function allies(units: readonly BattleUnit[]) {
   return units.filter((entry) => entry.team === 'ally');
 }
 
+function woundedFinale(seed: number, difficulty: Difficulty, missingHp: number) {
+  const wave = getWave(100);
+  if (!wave) throw new Error('missing wave 100');
+  const state = createBattleState(
+    [unit('unit-1', 'laser-crocodile', 2, 0, 3)],
+    wave,
+    seed,
+    difficulty,
+  );
+  const king = state.units.find((entry) => entry.typeId === 'mega-chaos-king');
+  if (!king) throw new Error('missing Mega Chaos King');
+  return {
+    king,
+    state: {
+      ...state,
+      units: state.units.map((entry) => {
+        if (entry.typeId === 'healer-mushroom') return { ...entry, healCooldownSec: 0 };
+        if (entry.id === king.id) return { ...entry, hp: entry.maxHp - missingHp, frozenSec: 4 };
+        return { ...entry, frozenSec: 4 };
+      }),
+    },
+  };
+}
+
 describe('new enemy abilities', () => {
-  it('healer mushroom restores hp of wounded allies', () => {
-    const wave = waveWith([
-      { typeId: 'healer-mushroom', level: 3, col: 2, row: 0 },
-      { typeId: 'mini-brainrot', level: 3, col: 4, row: 2 },
+  it.each([
+    [320, 'normal', 3000, 490],
+    [768, 'normal', 3000, 687],
+    [256, 'normal', 3000, 1471],
+    [256, 'normal', 10, 1471],
+    [256, 'hard', 3000, 2060],
+  ] as const)(
+    'rolls wave 100 healing with seed %i on %s, capped at %i missing HP',
+    (seed, difficulty, missingHp, expectedRoll) => {
+      const { state, king } = woundedFinale(seed, difficulty, missingHp);
+      const result = stepBattle(state);
+
+      expect(result.events.filter((event) => event.type === 'heal')).toMatchObject([
+        {
+          targetId: king.id,
+          amount: expectedRoll,
+          hp: king.maxHp - missingHp + Math.min(expectedRoll, missingHp),
+        },
+      ]);
+      expect(
+        result.state.units.find((entry) => entry.typeId === 'healer-mushroom')?.healCooldownSec,
+      ).toBe(3);
+    },
+  );
+
+  it('rolls again after three seconds and replays the same healing sequence for the same seed', () => {
+    const { state, king } = woundedFinale(320, 'normal', 3000);
+    const ticks = Math.ceil(3 / FIXED_TICK_SECONDS) + 2;
+    const result = runBattleToCompletion(state, ticks);
+    const replay = runBattleToCompletion(state, ticks);
+    expect(result.events.filter((event) => event.type === 'heal')).toMatchObject([
+      { targetId: king.id, amount: 490 },
+      { targetId: king.id, amount: 1079 },
     ]);
-    const result = runBattleToCompletion(
-      createBattleState([unit('unit-1', 'laser-crocodile', 2, 0, 3)], wave, 1),
-    );
-    const healer = result.state.units.find((entry) => entry.typeId === 'healer-mushroom');
-    expect(healer).toBeDefined();
-    expect(healer?.abilities.heal).not.toBeNull();
+    expect(replay.events).toEqual(result.events);
   });
 
   it('thorns damage melee attackers but not ranged ones', () => {
@@ -78,6 +128,22 @@ describe('new enemy abilities', () => {
     const spawned = result.state.units.filter((entry) => entry.id.includes('summon'));
     expect(spawned.length).toBeGreaterThan(0);
     expect(spawned.every((entry) => entry.team === 'enemy')).toBe(true);
+  });
+
+  it('reserves different cells and IDs when two kings summon on the same tick', () => {
+    const wave = waveWith([
+      { typeId: 'mega-chaos-king', level: 13, col: 2, row: 0 },
+      { typeId: 'mega-chaos-king', level: 13, col: 4, row: 0 },
+    ]);
+    const state = createBattleState([unit('unit-1', 'armored-rhino', 10, 0, 5)], wave, 1);
+    const step = stepBattle({
+      ...state,
+      units: state.units.map((entry) => ({ ...entry, summonTimerSec: 0 })),
+    });
+    const spawns = step.events.filter((event) => event.type === 'summon');
+    expect(spawns).toHaveLength(2);
+    expect(new Set(spawns.map((event) => event.spawnedId)).size).toBe(2);
+    expect(new Set(spawns.map(({ at }) => `${at.x}:${at.y}`)).size).toBe(2);
   });
 
   it('a level-nine bomb imp bursts once and damages defenders within two cells', () => {

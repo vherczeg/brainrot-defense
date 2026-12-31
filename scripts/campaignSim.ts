@@ -13,11 +13,12 @@ import { CHARACTER_DEFINITIONS, characterStats, sellRefund } from '../src/game/d
 import { nextExpansionCost } from '../src/game/domain/expansion';
 import { emptyAlliedCells } from '../src/game/domain/grid';
 import { resolveWave } from '../src/game/domain/mirrorInvasion';
+import { maxRankForProfile } from '../src/game/domain/legendaryProgress';
 import { characterLevelFromXp } from '../src/game/domain/progression';
 import { createInitialProfile } from '../src/game/domain/state';
 import {
   MAX_CHARACTER_XP,
-  MAX_MERGE_RANK,
+  CAMPAIGN_MAX_MERGE_RANK,
   type CharacterInstance,
   type CharacterTypeId,
   type Difficulty,
@@ -33,7 +34,7 @@ import {
 import { campaignBattleSeed } from '../src/game/simulation/battleSeed';
 import { parseProfileFromImport } from '../src/persistence/import-export/saveCodec';
 
-export type BuyPolicy = 'crocodile' | 'scorpion' | 'mixed' | 'roles' | 'rhino' | 'owl';
+export type BuyPolicy = 'crocodile' | 'scorpion' | 'mixed' | 'roles' | 'diverse' | 'rhino' | 'owl';
 export type MergePolicy = 'aggressive' | 'board-fill' | 'late';
 export type StartPolicy = 'new' | 'weak' | 'legacy' | 'max-rank';
 
@@ -52,6 +53,7 @@ export interface Strategy {
   readonly replayFarm?: ReplayFarm;
   readonly upgradeReserveFactor?: number;
   readonly maxUpgradeLevel?: number;
+  readonly maxMergeRank?: number;
   readonly expectedBlock?: boolean;
   readonly expansion?: { readonly firstWave: number; readonly target: number };
   readonly useWard?: boolean;
@@ -101,6 +103,7 @@ export interface SimulationReport {
   readonly blocked: boolean;
   readonly blockedWave: number | null;
   readonly defeats: number;
+  readonly battles: number;
   readonly startingCoins: number;
   readonly coins: number;
   readonly earned: number;
@@ -122,6 +125,11 @@ export interface CampaignOptions {
   readonly seed: number;
   readonly difficulty?: Difficulty;
   readonly maxAttemptsPerWave?: number;
+  readonly throughWave?: number;
+  readonly shopStrategy?: (waveId: number) => Strategy;
+  readonly prepareForBattle?: (profile: PlayerProfile, waveId: number, attempt: number) => PlayerProfile;
+  readonly onVictory?: (profile: PlayerProfile, waveId: number) => void;
+  readonly wardAt?: (waveId: number, attempt: number) => number | undefined;
   readonly verbose?: boolean;
 }
 
@@ -156,7 +164,7 @@ export function maxRankProfile(): PlayerProfile {
     {
       id: 'unit-1',
       typeId: 'laser-crocodile',
-      mergeRank: MAX_MERGE_RANK,
+      mergeRank: CAMPAIGN_MAX_MERGE_RANK,
       totalXp: MAX_CHARACTER_XP,
       col: 0,
       row: 3,
@@ -164,7 +172,7 @@ export function maxRankProfile(): PlayerProfile {
     {
       id: 'unit-2',
       typeId: 'laser-crocodile',
-      mergeRank: MAX_MERGE_RANK,
+      mergeRank: CAMPAIGN_MAX_MERGE_RANK,
       totalXp: MAX_CHARACTER_XP,
       col: 1,
       row: 3,
@@ -172,7 +180,7 @@ export function maxRankProfile(): PlayerProfile {
     {
       id: 'unit-3',
       typeId: 'lightning-scorpion',
-      mergeRank: MAX_MERGE_RANK,
+      mergeRank: CAMPAIGN_MAX_MERGE_RANK,
       totalXp: MAX_CHARACTER_XP,
       col: 2,
       row: 3,
@@ -196,10 +204,11 @@ function profileFor(strategy: Strategy, seed: number): PlayerProfile {
   return startProfile(`sim-${seed}`);
 }
 
-export function pairForMerge(profile: PlayerProfile): readonly [string, string] | null {
+export function pairForMerge(profile: PlayerProfile, rankLimit = maxRankForProfile(profile)): readonly [string, string] | null {
   const groups = new Map<string, string[]>();
+  const maxRank = Math.min(rankLimit, maxRankForProfile(profile));
   for (const character of profile.characters) {
-    if (character.mergeRank >= MAX_MERGE_RANK) continue;
+    if (character.mergeRank >= maxRank) continue;
     const key = `${character.typeId}:${character.mergeRank}`;
     const ids = groups.get(key) ?? [];
     ids.push(character.id);
@@ -216,8 +225,8 @@ export function pairForMerge(profile: PlayerProfile): readonly [string, string] 
   return null;
 }
 
-export function mergeOnce(profile: PlayerProfile): PlayerProfile | null {
-  const pair = pairForMerge(profile);
+export function mergeOnce(profile: PlayerProfile, rankLimit?: number): PlayerProfile | null {
+  const pair = pairForMerge(profile, rankLimit);
   if (!pair) return null;
   const result = mergeCharacters(profile, pair[0], pair[1], 1);
   return result.ok ? result.value.profile : null;
@@ -263,6 +272,16 @@ export function chooseType(profile: PlayerProfile, policy: BuyPolicy): Character
     if (character.mergeRank === 1) {
       rankOne.set(character.typeId, (rankOne.get(character.typeId) ?? 0) + 1);
     }
+  }
+  if (policy === 'diverse') {
+    const investment = new Map<CharacterTypeId, number>();
+    for (const { typeId, mergeRank } of profile.characters) {
+      investment.set(typeId, (investment.get(typeId) ?? 0) + 2 ** (mergeRank - 1));
+    }
+    const weights = [9, 5, 6, 3];
+    return types
+      .map((type, index) => ({ type, ratio: (investment.get(type) ?? 0) / weights[index]! }))
+      .sort((a, b) => a.ratio - b.ratio)[0]!.type;
   }
   if (policy === 'roles') {
     const weights = [4, 3, 3, 2];
@@ -352,7 +371,7 @@ export function prepareArmy(profile: PlayerProfile, strategy: Strategy): PlayerP
       preferred === 'laser-crocodile' ? 'lightning-scorpion' : 'laser-crocodile';
 
     if (strategy.merge === 'aggressive') {
-      const merged = mergeOnce(current);
+      const merged = mergeOnce(current, strategy.maxMergeRank);
       if (merged) {
         current = merged;
         continue;
@@ -373,7 +392,7 @@ export function prepareArmy(profile: PlayerProfile, strategy: Strategy): PlayerP
     }
 
     if (current.characters.length > minimumArmy) {
-      const merged = mergeOnce(current);
+      const merged = mergeOnce(current, strategy.maxMergeRank);
       if (merged) {
         current = merged;
         continue;
@@ -490,7 +509,7 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
   const surpriseBossWaves: number[] = [];
 
   if (options.verbose) console.log(`\n=== ${strategy.name} (${difficulty}) ===`);
-  for (let waveId = 1; waveId <= LAST_WAVE_ID; waveId += 1) {
+  for (let waveId = 1; waveId <= (options.throughWave ?? LAST_WAVE_ID); waveId += 1) {
     const wave = getWaveForProfile(profileId, waveId);
     if (!wave) throw new Error(`missing wave ${waveId}`);
     const baseWave = getWave(waveId);
@@ -521,7 +540,7 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
       const expansion = strategy.expansion;
       if (expansion && waveId >= expansion.firstWave) {
         while (profile.expansionCells < expansion.target) {
-          const cost = nextExpansionCost(profile.expansionCells);
+          const cost = nextExpansionCost(profile.expansionCells, profile.settings.difficulty);
           if (cost === null) break;
           if (profile.coins < cost + strategy.reserveCoins + 1000) {
             // Save on wins and reinvest on losses so this policy can break a losing streak.
@@ -533,10 +552,12 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
           profile = purchase.value.profile;
         }
       }
-      profile = prepareArmy(profile, { ...strategy, reserveCoins });
+      profile = prepareArmy(profile, { ...(options.shopStrategy?.(waveId) ?? strategy), reserveCoins });
+      profile = options.prepareForBattle?.(profile, waveId, attempts) ?? profile;
       waveSpent += coinsBeforeBuy - profile.coins;
       const roster = profile.characters.map((character) => character.id);
       const seed = campaignBattleSeed(profile, waveId, ++battleAttempt);
+      const wardAt = options.wardAt?.(waveId, attempts);
       const result = runBattleToCompletion(
         createBattleState(
           profile.characters,
@@ -544,10 +565,12 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
           seed,
           difficulty,
           profile.upgrades,
+          profile.settings.commanderTactic,
         ),
         undefined,
         strategy.useWard
           ? (state) => {
+              if (wardAt !== undefined) return state.elapsedSec >= wardAt ? raiseGuardianWard(state) : state;
               const allies = state.units.filter((unit) => unit.alive && unit.team === 'ally');
               const threatened = allies.filter((unit) => unit.hp <= unit.maxHp * 0.6).length;
               return threatened >= Math.max(1, Math.ceil(allies.length / 3))
@@ -565,6 +588,7 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
         profile = awarded.value.profile;
         won = true;
         finalWave = waveId;
+        options.onVictory?.(profile, waveId);
         const reward = profile.coins - beforeReward;
         earned += reward;
         lastReport = {
@@ -702,6 +726,7 @@ export function runCampaign(options: CampaignOptions): SimulationReport {
     blocked,
     blockedWave,
     defeats,
+    battles: battleAttempt,
     startingCoins,
     coins: profile.coins,
     earned,
