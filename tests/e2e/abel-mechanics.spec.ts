@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { isLuckyStarWave } from '../../src/game/domain/luckyStar';
+import { FIRST_STAR_DURATION_MS, isLuckyStarWave } from '../../src/game/domain/luckyStar';
 import { directPurchaseCost } from '../../src/game/domain/characters';
 import type { CharacterInstance } from '../../src/game/domain/types';
 import { coins, openAccessiblePlacement, unitCount } from './helpers';
@@ -148,6 +148,8 @@ test('drags a warrior to Ábel’s star on a full board and cannot spend the sta
   const gemstone = (await star.locator('.lucky-star-gem').boundingBox())!;
   expect(Math.abs(gemstone.width - gemstone.height)).toBeLessThan(2);
   await dragToStar(page, 1, 10, mobile); // Campaign rank 10 is already maxed.
+  // Timers can wake while the wall clock still says the offer is open.
+  await page.clock.fastForward(FIRST_STAR_DURATION_MS + 1);
   await expect(star).toBeVisible();
   await expect(page.getByTestId('inspector-rank')).toHaveText('10 / 10');
   await dragToStar(page, 0, 9, mobile);

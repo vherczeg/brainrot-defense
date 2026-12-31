@@ -53,10 +53,16 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
   const [starClock, setStarClock] = useState(Date.now);
   useEffect(() => {
     if (starDeadline === undefined || starDeadline <= starClock) return;
-    const timeout = window.setTimeout(
-      () => setStarClock(starDeadline),
-      Math.max(0, starDeadline - Date.now()),
-    );
+    let timeout: number | undefined;
+    const checkDeadline = () => {
+      const remaining = starDeadline - Date.now();
+      if (remaining > 0) {
+        timeout = window.setTimeout(checkDeadline, remaining);
+      } else {
+        setStarClock(starDeadline);
+      }
+    };
+    checkDeadline();
     return () => window.clearTimeout(timeout);
   }, [starClock, starDeadline]);
   if (!profile) return null;
