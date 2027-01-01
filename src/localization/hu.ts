@@ -300,6 +300,7 @@ export const hu = {
   settingsSound: 'Hangok',
   settingsSoundOn: 'Bekapcsolva',
   settingsSoundOff: 'Kikapcsolva',
+  settingsSoundTest: 'Hangpróba',
   settingsMotion: 'Csökkentett mozgás',
   settingsMotionHint: 'Kevesebb animáció, nyugodtabb játék.',
   settingsBattleSpeed: 'Csata sebessége',

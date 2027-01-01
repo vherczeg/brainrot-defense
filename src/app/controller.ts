@@ -577,6 +577,7 @@ export class GameController {
     this.sellOffer = null;
     this.prepVersion += 1;
     this.modal = this.profile.tutorialSeen || practiceWaveId !== null ? null : 'tutorial';
+    this.playSound('click');
     this.emit();
   }
 

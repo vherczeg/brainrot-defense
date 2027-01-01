@@ -1,4 +1,5 @@
 import { DEFAULT_SOUND_VOLUME } from '../game/domain/state';
+import { makeSoundVariants, SoundVariantDeck, type Tone } from './soundVariants';
 
 export type SoundName =
   | 'click'
@@ -16,15 +17,6 @@ export type SoundName =
   | 'campaign-victory'
   | 'defeat'
   | 'reward';
-
-interface Tone {
-  readonly frequency: number;
-  readonly duration: number;
-  readonly type: OscillatorType;
-  readonly volume: number;
-  readonly delay?: number;
-  readonly slideTo?: number;
-}
 
 const TONES: Readonly<Record<SoundName, readonly Tone[]>> = {
   click: [{ frequency: 620, duration: 0.05, type: 'triangle', volume: 0.05 }],
@@ -94,12 +86,17 @@ const TONES: Readonly<Record<SoundName, readonly Tone[]>> = {
   ],
 };
 
+const soundBanks = new Map(
+  (Object.keys(TONES) as SoundName[]).map((name) => [name, makeSoundVariants(TONES[name])]),
+);
+
 export class SoundManager {
   private context: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private enabled = true;
   private volume = DEFAULT_SOUND_VOLUME / 100;
   private lastPlayed = new Map<SoundName, number>();
+  private variantDecks = new Map<SoundName, SoundVariantDeck>();
   private victoryGain: GainNode | null = null;
 
   setEnabled(enabled: boolean): void {
@@ -154,7 +151,13 @@ export class SoundManager {
     this.lastPlayed.set(name, now);
     const context = this.ensureContext();
     if (!context || !this.masterGain) return;
-    const tones = TONES[name];
+    const bank = soundBanks.get(name)!;
+    let deck = this.variantDecks.get(name);
+    if (!deck) {
+      deck = new SoundVariantDeck(bank.length);
+      this.variantDecks.set(name, deck);
+    }
+    const tones = bank[deck.next()]!;
     let victoryGain: GainNode | null = null;
     if (victory) {
       this.stopVictory();
@@ -163,7 +166,8 @@ export class SoundManager {
       this.victoryGain = victoryGain;
     }
     let pendingTones = tones.length;
-    const baseTime = context.currentTime;
+    // Let the audio graph connect before scheduling a short cue, including on the first click.
+    const baseTime = context.currentTime + 0.03;
     for (const tone of tones) {
       const start = baseTime + (tone.delay ?? 0);
       const oscillator = context.createOscillator();

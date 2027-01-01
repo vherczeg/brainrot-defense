@@ -15,14 +15,19 @@ test('remembers the volume independently of muting', async ({ page }) => {
   const volume = page.getByTestId('sound-volume');
   await volume.fill('35');
   const mute = page.getByTestId('sound-toggle');
+  const soundTest = page.getByTestId('sound-test');
+  await expect(soundTest).toBeEnabled();
+  await soundTest.click();
   await mute.click();
   await expect(mute).toHaveAttribute('aria-checked', 'false');
+  await expect(soundTest).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('save-status')).toContainText('Elmentve');
   await startGame(page);
   await page.getByTestId('open-settings').click();
   await expect(volume).toHaveValue('35');
   await expect(mute).toHaveAttribute('aria-checked', 'false');
+  await expect(soundTest).toBeDisabled();
 });
 
 test('the guardian ward can be used once per battle', async ({ page }) => {

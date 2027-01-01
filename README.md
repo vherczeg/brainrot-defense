@@ -28,7 +28,8 @@ az azonosakat, majd indíts automatikus csatát a betolakodó szörnyek ellen.
 - Öt festett aréna, 2.5D miniatűrök és anatómia szerinti karakteranimáció.
 - **Őrzőpajzs** csatánként egyszer. Négy másodpercre minden élő védő pajzsot kap.
 - **Tükörinvázió**. Hat új védőmező vásárolható, plusz ellenségekkel az érintett hullámokon.
-- Profilszintű hangerő és némítás, valamint csökkentett mozgás.
+- Profilszintű hangerő és némítás, valamint csökkentett mozgás. Mind a 15 hangeffektnek nyolc
+  eredeti, offline előállított változata van.
 - Egérrel, érintéssel és billentyűzettel is játszható.
 - A játéklogika teljesen független a Phaser rendereléstől és a React UI-tól.
 
@@ -242,7 +243,6 @@ véletlenül éles deploy történjen. **A custom domain és a Pages beállítá
 
 - A csatatér Phaser canvas; a nem-drag interakciót és a billentyűzetes elhelyezést külön DOM
   panel biztosítja. A canvas tartalma önmagában nem olvasható képernyőolvasóval.
-- A hangok szintetizált placeholderek, nincs zene.
 - A grafikák programozott, eredeti placeholderek; nincs még sprite atlas vagy asset pipeline.
 - A Phaser miatt a JS bundle ~1.58 MB (gzip ~441 kB). Később kódrészletekre bontható.
 - Új karaktergrafika még nincs; a rangot és szintet a meglévő programozott placeholderek
@@ -272,6 +272,6 @@ véletlenül éles deploy történjen. **A custom domain és a Pages beállítá
 
 ## Jogosultság és assetek
 
-A kód MIT licenc alatt áll (lásd [LICENSE](LICENSE)). A játékhoz készült programozott
-vektor- és hangassetek eredeti placeholderek, harmadik fél jogait nem sértik. Részletek:
-[docs/ASSETS.md](docs/ASSETS.md).
+A kód MIT licenc alatt áll (lásd [LICENSE](LICENSE)). A hangeffektek a játék Web Audio
+forráskódjából készülnek külső hangfelvételek vagy hangtárak nélkül.
+[Assetek](docs/ASSETS.md)
