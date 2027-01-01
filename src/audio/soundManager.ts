@@ -166,7 +166,8 @@ export class SoundManager {
       this.victoryGain = victoryGain;
     }
     let pendingTones = tones.length;
-    const baseTime = context.currentTime;
+    // Let the audio graph connect before scheduling a short cue, including on the first click.
+    const baseTime = context.currentTime + 0.03;
     for (const tone of tones) {
       const start = baseTime + (tone.delay ?? 0);
       const oscillator = context.createOscillator();

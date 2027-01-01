@@ -45,6 +45,7 @@ export function SettingsModal({ snapshot }: { snapshot: AppSnapshot }) {
   const profile = snapshot.activeProfile;
   if (!profile) return null;
   const settings = profile.settings;
+  const soundVolume = settings.soundVolume ?? DEFAULT_SOUND_VOLUME;
   return (
     <Modal
       title={t('settingsTitle')}
@@ -66,14 +67,26 @@ export function SettingsModal({ snapshot }: { snapshot: AppSnapshot }) {
           min={0}
           max={100}
           step={5}
-          value={settings.soundVolume ?? DEFAULT_SOUND_VOLUME}
+          value={soundVolume}
           onChange={(event) =>
             controller.updateSettings({ soundVolume: event.currentTarget.valueAsNumber })
           }
           data-testid="sound-volume"
         />
-        <output>{settings.soundVolume ?? DEFAULT_SOUND_VOLUME}%</output>
+        <output>{soundVolume}%</output>
       </label>
+      <div className="settings-row">
+        <button
+          type="button"
+          className="button button--soft button--compact"
+          disabled={!settings.soundEnabled || soundVolume === 0}
+          onClick={() => controller.playSound('reward')}
+          data-testid="sound-test"
+        >
+          <Icon name="play" size={16} />
+          {t('settingsSoundTest')}
+        </button>
+      </div>
       <ToggleRow
         label={t('settingsMotion')}
         hint={t('settingsMotionHint')}
