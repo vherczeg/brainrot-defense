@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { characterLevelFromXp } from '../../src/game/domain/progression';
+import { runBattleToCompletion } from '../../src/game/simulation/battle';
+import { BattleSession } from '../../src/game/simulation/battleSession';
 import { FakeRepository, makeController } from './fakeRepository';
 import { profileWith, unit } from './testFixtures';
 
@@ -166,6 +168,53 @@ describe('controller battle XP integration', () => {
       true,
     );
     expect(reloaded.getSnapshot().activeProfile?.currentWave).toBe(1);
+  });
+
+  it('credits a field mission with the victory save and clears unpaid coins after a save failure', async () => {
+    const initial = profileWith([
+      unit('unit-1', 'armored-rhino', 9, 2, 3),
+      unit('unit-2', 'laser-crocodile', 9, 2, 4),
+      unit('unit-3', 'lightning-scorpion', 9, 3, 4),
+    ], {
+      profileId: 'field-mission-save',
+      coins: 0,
+      currentWave: 5,
+      unlockedWave: 5,
+      completedWaves: [1, 2, 3, 4],
+      tutorialSeen: true,
+    });
+    const repository = new FakeRepository([initial], initial.profileId);
+    const controller = makeController(repository);
+    await controller.initialize();
+    controller.enterGame();
+
+    const finishMission = async () => {
+      controller.toggleFieldMission();
+      expect(controller.getSnapshot().fieldMissionAccepted).toBe(true);
+      controller.startBattle();
+      const battle = runBattleToCompletion(controller.getBattleState()!).state;
+      expect(battle.status).toBe('victory');
+      const internals = controller as unknown as { session: BattleSession };
+      internals.session = new BattleSession(battle);
+      finish(controller, 'victory');
+      await repository.settle();
+    };
+
+    repository.failSaveCount = 1;
+    await finishMission();
+    expect(controller.getSnapshot().result).toMatchObject({
+      persistenceError: true, rewardCoins: 0, fieldMission: { rewardCoins: 0 },
+    });
+    expect(repository.getProfile(initial.profileId)?.coins).toBe(0);
+    expect(repository.getProfile(initial.profileId)?.currentWave).toBe(5);
+
+    controller.retryBattle();
+    await finishMission();
+    const result = controller.getSnapshot().result;
+    expect(result?.fieldMission).toMatchObject({ completed: true });
+    expect(result?.fieldMission?.rewardCoins).toBeGreaterThan(0);
+    expect(repository.getProfile(initial.profileId)?.coins).toBe(result?.rewardCoins);
+    expect(repository.getProfile(initial.profileId)?.currentWave).toBe(6);
   });
 
   it('persists XP and does not grant it again after reload', async () => {

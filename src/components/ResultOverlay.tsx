@@ -173,6 +173,17 @@ export function ResultOverlay({
           </p>
         ) : null}
 
+        {!result.persistenceError && result.fieldMission ? (
+          <p className="result-hint field-mission-result" data-testid="field-mission-result">
+            <strong>{result.fieldMission.mission.title}</strong>
+            {' · '}
+            {result.fieldMission.completed ? 'Küldetés teljesítve' : 'A küldetés nem teljesült'}
+            {result.fieldMission.rewardCoins > 0
+              ? ` · +${formatNumber(result.fieldMission.rewardCoins)} arany`
+              : null}
+          </p>
+        ) : null}
+
         {!result.persistenceError ? (
           victory ? (
             <div className="reward-box reward-box--gold">

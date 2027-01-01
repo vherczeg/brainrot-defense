@@ -27,11 +27,18 @@ import {
 } from '../game/domain/grid';
 import { createInitialProfile, DEFAULT_SOUND_VOLUME } from '../game/domain/state';
 import { encounterBosses } from '../game/domain/bossEncounter';
+import {
+  canAcceptFieldMission,
+  fieldMissionCompleted,
+  fieldMissionForWave,
+  type FieldMissionResult,
+} from '../game/domain/fieldMissions';
 import { getWaveForProfile } from '../game/domain/waves';
 import {
   CAMPAIGN_MAX_MERGE_RANK,
   FIRST_MULTIVERSE_WAVE,
   LAST_MULTIVERSE_WAVE,
+  MAX_COINS,
   MAX_DEFEAT_XP_REWARDS,
   MAX_PROFILES,
   TOTAL_WAVES,
@@ -96,6 +103,7 @@ export interface BattleHudView {
 export interface BattleResultView {
   readonly outcome: 'victory' | 'defeat';
   readonly battleReport?: BattleReport;
+  readonly fieldMission?: FieldMissionResult;
   readonly waveId: number;
   readonly difficulty: Difficulty;
   readonly rewardCoins: number;
@@ -162,6 +170,7 @@ export interface AppSnapshot {
   readonly profiles: readonly ProfileSummary[];
   readonly activeProfile: PlayerProfile | null;
   readonly practiceWaveId: number | null;
+  readonly fieldMissionAccepted: boolean;
   readonly selectedCharacterId: string | null;
   readonly modal: ModalId;
   readonly prepVersion: number;
@@ -316,6 +325,7 @@ export class GameController {
   private battleRoster: readonly string[] = [];
   private battleWaveId: number | null = null;
   private practiceWaveId: number | null = null;
+  private acceptedFieldMissionWave: number | null = null;
   private initialized = false;
   private initializationPromise: Promise<void> | null = null;
 
@@ -358,6 +368,7 @@ export class GameController {
       profiles: this.profiles,
       activeProfile: this.profile,
       practiceWaveId: this.practiceWaveId,
+      fieldMissionAccepted: this.acceptedFieldMissionWave === this.profile?.currentWave,
       selectedCharacterId: this.selectedId,
       modal: this.modal,
       prepVersion: this.prepVersion,
@@ -570,6 +581,7 @@ export class GameController {
       (practiceWaveId !== null && !this.profile.completedWaves.includes(practiceWaveId))) return;
     if (this.phase === 'result') this.stopBattle();
     this.practiceWaveId = practiceWaveId;
+    this.acceptedFieldMissionWave = null;
     this.screen = 'game';
     this.phase = 'preparation';
     this.result = null;
@@ -1182,6 +1194,22 @@ export class GameController {
     }
   }
 
+  toggleFieldMission(): void {
+    const profile = this.profile;
+    if (!profile || this.screen !== 'game' || this.phase !== 'preparation' ||
+        this.practiceWaveId !== null || this.modal) return;
+    const wave = getWaveForProfile(profile.profileId, profile.currentWave);
+    const mission = wave && fieldMissionForWave(profile, wave);
+    if (!mission) return;
+    if (this.acceptedFieldMissionWave === profile.currentWave) {
+      this.acceptedFieldMissionWave = null;
+    } else {
+      if (!canAcceptFieldMission(mission, profile.characters)) return;
+      this.acceptedFieldMissionWave = profile.currentWave;
+    }
+    this.emit();
+  }
+
   startBattle(): void {
     if (!this.profile || this.phase !== 'preparation') return;
     if (this.profile.characters.length === 0) {
@@ -1294,6 +1322,10 @@ export class GameController {
     const profileToken = this.profileChangeToken;
     const battleReport = this.session?.getReport();
     const playedWave = getWaveForProfile(this.profile.profileId, waveId);
+    const mission = this.practiceWaveId === null && this.acceptedFieldMissionWave === waveId &&
+      playedWave ? fieldMissionForWave(this.profile, playedWave) : undefined;
+    const finalState = this.session?.getState();
+    const missionCompleted = Boolean(mission && finalState && fieldMissionCompleted(mission, finalState));
     const summary = {
       ...(battleReport ? { battleReport } : {}),
       alliesAlive: this.battleHud?.alliesAlive ?? 0,
@@ -1335,16 +1367,23 @@ export class GameController {
         return;
       }
 
+      const rewarded = resolved.value.profile;
+      const missionCoins = mission && missionCompleted && resolved.value.firstCompletion &&
+        !resolved.value.coinOverflow ? Math.min(mission.rewardCoins, MAX_COINS - rewarded.coins) : 0;
+      const withMissionReward = missionCoins > 0
+        ? { ...rewarded, coins: rewarded.coins + missionCoins }
+        : rewarded;
       const nextProfile = playedWave && battleReport
-        ? recordMultiverseBattle(resolved.value.profile, playedWave, difficulty, battleReport.damageDealt, true)
-        : resolved.value.profile;
+        ? recordMultiverseBattle(withMissionReward, playedWave, difficulty, battleReport.damageDealt, true)
+        : withMissionReward;
       const nextCompletedAllWaves =
         resolved.value.firstCompletion && (waveId === TOTAL_WAVES || waveId === LAST_MULTIVERSE_WAVE);
       const result: BattleResultView = {
         outcome: 'victory',
         waveId,
         difficulty,
-        rewardCoins: resolved.value.rewardCoins,
+        rewardCoins: resolved.value.rewardCoins + missionCoins,
+        ...(mission ? { fieldMission: { mission, completed: missionCompleted, rewardCoins: missionCoins } } : {}),
         comfortCoins: 0,
         defeatAidTier: null,
         firstCompletion: resolved.value.firstCompletion,
@@ -1411,6 +1450,7 @@ export class GameController {
       waveId,
       difficulty,
       rewardCoins: 0,
+      ...(mission ? { fieldMission: { mission, completed: false, rewardCoins: 0 } } : {}),
       comfortCoins: defeated.ok ? defeated.value.comfortCoins : 0,
       defeatAidTier: defeated.ok ? defeated.value.defeatAidTier : null,
       firstCompletion: false,
@@ -1480,6 +1520,7 @@ export class GameController {
     this.result = {
       ...result,
       rewardCoins: 0,
+      ...(result.fieldMission ? { fieldMission: { ...result.fieldMission, rewardCoins: 0 } } : {}),
       comfortCoins: 0,
       defeatAidTier: null,
       firstCompletionBonus: 0,
@@ -1550,6 +1591,7 @@ export class GameController {
     this.result = null;
     this.battleRoster = [];
     this.battleWaveId = null;
+    this.acceptedFieldMissionWave = null;
     this.phase = 'preparation';
     this.selectedId = null;
     this.prepVersion += 1;
@@ -1574,6 +1616,7 @@ export class GameController {
     this.battleFinishing = false;
     this.battleRoster = [];
     this.battleWaveId = null;
+    this.acceptedFieldMissionWave = null;
   }
 
   private stopBattleLoop(): void {

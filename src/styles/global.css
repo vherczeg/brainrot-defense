@@ -1697,6 +1697,70 @@ ol {
   color: #b6ffe0;
 }
 
+.field-mission {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.8rem 1rem;
+  border-color: rgb(153 231 204 / 28%);
+  background: linear-gradient(120deg, rgb(41 91 82 / 55%), rgb(15 27 47 / 92%));
+}
+
+.field-mission__details {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+
+.field-mission__details .panel-label,
+.field-mission__details h3,
+.field-mission__hint,
+.field-mission__warning {
+  margin: 0;
+}
+
+.field-mission__details .panel-label,
+.field-mission-result strong {
+  color: #a4f6db;
+}
+
+.field-mission__details h3 {
+  font-size: 1rem;
+}
+
+.field-mission__hint,
+.field-mission__warning {
+  font-size: 0.83rem;
+}
+
+.field-mission__hint {
+  color: #c1d3e2;
+}
+
+.field-mission__warning {
+  color: #ffc795;
+}
+
+.field-mission__actions,
+.field-mission__reward {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.field-mission__reward {
+  color: #ffe598;
+  font-weight: 700;
+}
+
+.field-mission__actions [aria-pressed='true'] {
+  border-color: #7ce6c6;
+  color: #b6ffe7;
+  background: #204c48;
+}
+
 .world-warning {
   padding: 0.6rem 0.8rem;
   margin: 0.6rem 0;

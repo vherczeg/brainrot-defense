@@ -6,12 +6,14 @@ import { playableAlliedCellCount } from '../game/domain/grid';
 import { resolveWave } from '../game/domain/mirrorInvasion';
 import { isLuckyStarWave } from '../game/domain/luckyStar';
 import { challengeMarks } from '../game/domain/multiverseChallenges';
+import { fieldMissionForWave } from '../game/domain/fieldMissions';
 import { AccessiblePlacement } from './AccessiblePlacement';
 import { BattleHud } from './BattleHud';
 import { BossEntrance } from './BossEntrance';
 import { BattlePauseOverlay } from './BattlePauseOverlay';
 import { BattlefieldView } from './BattlefieldView';
 import { DifficultySelector } from './DifficultySelector';
+import { FieldMissionPanel } from './FieldMissionPanel';
 import { ImportConfirmModal } from './ImportConfirmModal';
 import { PracticePicker } from './PracticePicker';
 import { ResultOverlay } from './ResultOverlay';
@@ -72,6 +74,9 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
   const displayedWave = phase === 'preparation' ? selectedWave : battle?.waveId ?? selectedWave;
   const wave = resolveWave(profile, displayedWave);
   const challenge = wave?.multiverse?.challenge;
+  const fieldMission = phase === 'preparation' && snapshot.practiceWaveId === null && wave
+    ? fieldMissionForWave(profile, wave)
+    : undefined;
   const prep = controller.getPrepView();
   const hasRankableUnit = profile.characters.some(({ mergeRank }) => mergeRank < prep.maxRank);
   const starStillAvailable = savedStar?.wave !== profile.currentWave
@@ -240,6 +245,15 @@ export function GameScreen({ snapshot }: { snapshot: AppSnapshot }) {
                 </button>
               </div>
             </div>
+          ) : null}
+
+          {fieldMission ? (
+            <FieldMissionPanel
+              mission={fieldMission}
+              characters={profile.characters}
+              accepted={snapshot.fieldMissionAccepted}
+              onToggle={() => controller.toggleFieldMission()}
+            />
           ) : null}
 
           {phase === 'preparation' && challenge ? (

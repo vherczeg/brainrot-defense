@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openAccessiblePlacement } from './helpers';
 import { MULTIVERSE_WORLDS } from '../../src/game/domain/multiverseWorlds';
-import { getWaveForProfile } from '../../src/game/domain/waves';
+import { getWaveForProfile, waveRewardCoins } from '../../src/game/domain/waves';
+import { fieldMissionForWave } from '../../src/game/domain/fieldMissions';
 
 function envelope(profile: Record<string, unknown>) {
   return {
@@ -58,6 +59,55 @@ async function importProfile(
   await expect(page.getByTestId('import-confirm-modal')).toBeVisible();
   await page.getByTestId('import-confirm').click();
   await expect(page.getByTestId('battle-button')).toBeVisible();
+}
+
+for (const useWard of [false, true]) {
+  test(`pays the optional first-clear field mission only when its goal is met (ward: ${useWard})`, async ({ page }) => {
+    const profileId = 'field-mission-e2e';
+    const progress = { currentWave: 5, unlockedWave: 5, completedWaves: [1, 2, 3, 4] };
+    const wave = getWaveForProfile(profileId, 5)!;
+    const mission = fieldMissionForWave(progress, wave)!;
+    const characters = [
+      { id: 'hero-1', typeId: 'armored-rhino', col: 2, row: 3, mergeRank: 2, totalXp: 175 },
+      { id: 'hero-2', typeId: 'laser-crocodile', col: 2, row: 4, mergeRank: 2, totalXp: 175 },
+      { id: 'hero-3', typeId: 'lightning-scorpion', col: 3, row: 4, mergeRank: 2, totalXp: 175 },
+      { id: 'hero-4', typeId: 'frost-owl', col: 1, row: 4, mergeRank: 1, totalXp: 100 },
+      { id: 'hero-5', typeId: 'armored-rhino', col: 3, row: 3, mergeRank: 1, totalXp: 100 },
+    ];
+    await importProfile(page, armyProfile({
+      profileId,
+      ...progress,
+      characters,
+      upgrades: {},
+      settings: { soundEnabled: false, reducedMotion: true, battleSpeed: 1, difficulty: 'normal' },
+    }), false);
+
+    const card = page.getByTestId('field-mission');
+    await expect(card).toContainText('Pajzs nélkül');
+    const toggle = card.getByTestId('field-mission-toggle');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('battle-button').click();
+    if (useWard) {
+      await page.getByTestId('guardian-ward').click();
+      await expect(page.getByTestId('guardian-ward')).toHaveText('Pajzs felhasználva');
+    }
+    await expect(page.getByTestId('result-title')).toContainText('5. hullám teljesítve', { timeout: 15_000 });
+    const result = page.getByTestId('field-mission-result');
+    await expect(result).toContainText(useWard ? 'A küldetés nem teljesült' : 'Küldetés teljesítve');
+    if (!useWard) await expect(result).toContainText(`+${mission.rewardCoins} arany`);
+    const balance = String(999999 + waveRewardCoins(wave) + (useWard ? 0 : mission.rewardCoins));
+    await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', balance);
+
+    await page.reload();
+    await page.getByTestId('menu-continue').click();
+    await expect(page.getByTestId('coins-value')).toHaveAttribute('data-coins', balance);
+    await page.getByTestId('open-practice').click();
+    await page.getByTestId('practice-wave-5').click();
+    await page.getByTestId('practice-start').click();
+    await expect(card).toHaveCount(0);
+  });
 }
 
 test('shows the Jungle finale and enters live combat on both screen sizes', async ({ page }, testInfo) => {
